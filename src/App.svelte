@@ -22,6 +22,14 @@ import {
   STORAGE_KEY,
   serializeAppState,
 } from "./game/persistence.ts";
+import {
+  createSandboxSession,
+  recordChallengeCompletion,
+  resetSandbox,
+  revealSandboxHint,
+  type SandboxSession,
+  startSandboxChallenge,
+} from "./game/sandbox.ts";
 import { executeGitCommand } from "./git/commands.ts";
 import { createCommit, nextCommitId } from "./git/commit.ts";
 import { stageFile, unstageFile, writeFile } from "./git/repository.ts";
@@ -32,6 +40,7 @@ import MissionBriefing from "./ui/screens/MissionBriefing.svelte";
 import MissionDebrief from "./ui/screens/MissionDebrief.svelte";
 import ProfileSetup from "./ui/screens/ProfileSetup.svelte";
 import ProjectWorkspace from "./ui/screens/ProjectWorkspace.svelte";
+import Sandbox from "./ui/screens/Sandbox.svelte";
 
 // Routing: svelte-spa-router hash routes. Screens are rendered from the
 // reactive router.location (instead of <Router> route components) because
@@ -54,6 +63,8 @@ let profile = $state<PlayerProfile | null>(loaded?.profile ?? null);
 let repository = $state<RepositoryState>(loaded?.repository ?? seedPulseRepository());
 let evidence = $state<Mission01Evidence>(loaded?.evidence ?? createEmptyEvidence());
 let skillEvidence = $state<EvidenceLog>(loaded?.skillEvidence ?? createEvidenceLog());
+// Disposable practice: in-memory only, never persisted with career state.
+let sandbox = $state<SandboxSession>(createSandboxSession());
 
 $effect(() => {
   try {
@@ -189,6 +200,36 @@ function handleFileOpened(path: string) {
 function handleHintUsed() {
   evidence = recordHintUsed(evidence);
 }
+
+// --- Sandbox actions ------------------------------------------------------
+// The sandbox owns a separate repository. These handlers never touch the
+// career repository, mission evidence, or the persisted skill log.
+
+function handleSandboxCommand(input: string): { ok: boolean; output: string } {
+  const result = executeGitCommand(sandbox.repository, input, {
+    commitId: nextCommitId(sandbox.repository),
+    author: profile?.name ?? "Developer",
+    timestamp: new Date().toISOString(),
+  });
+  sandbox = recordChallengeCompletion({ ...sandbox, repository: result.state });
+  return { ok: result.ok, output: result.output };
+}
+
+function handleSandboxSelectChallenge(challengeId: string) {
+  sandbox = startSandboxChallenge(sandbox, challengeId);
+}
+
+function handleSandboxRevealHint() {
+  sandbox = revealSandboxHint(sandbox);
+}
+
+function handleSandboxReset() {
+  sandbox = resetSandbox(sandbox);
+}
+
+function handleSandboxEditFile(path: string, contents: string) {
+  sandbox = { ...sandbox, repository: writeFile(sandbox.repository, path, contents) };
+}
 </script>
 
 {#if !profile}
@@ -208,6 +249,16 @@ function handleHintUsed() {
   />
 {:else if route === "/debrief"}
   <MissionDebrief {repository} {evidence} />
+{:else if route === "/sandbox"}
+  <Sandbox
+    {profile}
+    session={sandbox}
+    onRunCommand={handleSandboxCommand}
+    onSelectChallenge={handleSandboxSelectChallenge}
+    onRevealHint={handleSandboxRevealHint}
+    onReset={handleSandboxReset}
+    onEditFile={handleSandboxEditFile}
+  />
 {:else if route === "/briefing"}
   <MissionBriefing {profile} missionComplete={evaluation.complete} {missionInProgress} />
 {:else if route === "/profile"}

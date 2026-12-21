@@ -84,11 +84,11 @@ describe("Headquarters (S2, v2 design)", () => {
     expect(screen.getAllByText("Locked")).toHaveLength(2);
   });
 
-  it("marks the Phase 2 sandbox as unavailable, not as a broken link", () => {
+  it("links to the Phase 2 sandbox now that it is available", () => {
     renderHq();
 
-    const sandbox = screen.getByText(/Sandbox · Phase 2/);
-    expect(sandbox.getAttribute("aria-disabled")).toBe("true");
+    const sandbox = screen.getByRole("link", { name: "Sandbox" });
+    expect(sandbox.getAttribute("href")).toBe("#/sandbox");
     expect(screen.getByText("Intern Developer")).toBeTruthy();
   });
 });

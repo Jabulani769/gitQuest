@@ -31,6 +31,7 @@ const workspaceActive = $derived(
     route === "/briefing" ||
     route === "/debrief",
 );
+const sandboxActive = $derived(route === "/sandbox");
 const profileActive = $derived(route === "/profile");
 </script>
 
@@ -45,9 +46,9 @@ const profileActive = $derived(route === "/profile");
     <a href="#/workspace" class={workspaceActive ? "active" : undefined} aria-current={workspaceActive ? "page" : undefined}>
       Workspace
     </a>
-    <span class="nav-disabled" aria-disabled="true" title="Sandbox arrives in Phase 2">
-      Sandbox · Phase 2
-    </span>
+    <a href="#/sandbox" class={sandboxActive ? "active" : undefined} aria-current={sandboxActive ? "page" : undefined}>
+      Sandbox
+    </a>
     <a href="#/profile" class={profileActive ? "active" : undefined} aria-current={profileActive ? "page" : undefined}>
       Profile
     </a>
