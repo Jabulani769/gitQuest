@@ -21,6 +21,10 @@ export interface CreateCommitOptions {
   readonly id: string;
   readonly author: string;
   readonly timestamp: string;
+  /** Explicit parents (merge commits). Defaults to the current HEAD commit. */
+  readonly parents?: readonly string[];
+  /** Permit a commit whose tree matches HEAD (a clean merge can be empty). */
+  readonly allowEmpty?: boolean;
 }
 
 /**
@@ -54,14 +58,14 @@ export function createCommit(
   const hasStagedChanges = [...paths].some(
     (path) => state.index.get(path) !== headSnapshot.get(path),
   );
-  if (!hasStagedChanges) {
+  if (!hasStagedChanges && options.allowEmpty !== true) {
     throw new Error("Cannot commit: nothing staged. Stage a change first.");
   }
 
   const commits = new Map(state.commits);
   commits.set(options.id, {
     id: options.id,
-    parents: headCommit ? [headCommit.id] : [],
+    parents: options.parents ?? (headCommit ? [headCommit.id] : []),
     message: trimmed,
     author: options.author,
     timestamp: options.timestamp,

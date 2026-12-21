@@ -1,4 +1,8 @@
+import { createAndSwitchBranch, createBranch, formatBranchList, switchBranch } from "./branches.ts";
 import { createCommit, nextCommitId } from "./commit.ts";
+import { getDiffOutput } from "./diff.ts";
+import { formatGitLog } from "./log.ts";
+import { mergeBranch } from "./merge.ts";
 import { getHeadSnapshot, stageFile } from "./repository.ts";
 import { getStatus } from "./status.ts";
 import type { RepositoryState } from "./types.ts";
@@ -18,7 +22,17 @@ export interface ExecuteGitCommandOptions {
   readonly timestamp?: string;
 }
 
-const KNOWN_SUBCOMMANDS = ["status", "add", "commit"] as const;
+const KNOWN_SUBCOMMANDS = [
+  "status",
+  "add",
+  "commit",
+  "diff",
+  "log",
+  "branch",
+  "switch",
+  "checkout",
+  "merge",
+] as const;
 
 /** Split a command line on whitespace, honouring single and double quotes. */
 function tokenize(input: string): string[] {
@@ -93,6 +107,10 @@ function editDistance(a: string, b: string): number {
 
 function fail(state: RepositoryState, output: string): CommandResult {
   return { ok: false, output, state };
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
 }
 
 /** Format `git status` output derived from the actual simulated state. */
@@ -213,6 +231,139 @@ export function executeGitCommand(
       };
     } catch (error) {
       return fail(state, error instanceof Error ? error.message : "git commit failed.");
+    }
+  }
+
+  if (subcommand === "diff") {
+    let staged = false;
+    let path: string | undefined;
+    let afterSeparator = false;
+    for (const arg of args) {
+      if (afterSeparator || !arg.startsWith("-")) {
+        if (path !== undefined) {
+          return fail(state, "git diff: only one path is supported.");
+        }
+        path = arg;
+      } else if (arg === "--") {
+        afterSeparator = true;
+      } else if (arg === "--staged" || arg === "--cached") {
+        staged = true;
+      } else {
+        return fail(
+          state,
+          `git diff: unsupported option '${arg}'. Supported: git diff [--staged] [<path>]`,
+        );
+      }
+    }
+    const diffOptions = path === undefined ? { staged } : { staged, path };
+    return { ok: true, output: getDiffOutput(state, diffOptions), state };
+  }
+
+  if (subcommand === "log") {
+    const oneline = args[0] === "--oneline";
+    if (args.length > 1 || (args.length === 1 && !oneline)) {
+      return fail(state, "Usage: git log [--oneline]");
+    }
+    try {
+      return { ok: true, output: formatGitLog(state, { oneline }), state };
+    } catch (error) {
+      return fail(state, errorMessage(error, "git log failed."));
+    }
+  }
+
+  if (subcommand === "branch") {
+    if (args.length === 0) {
+      return { ok: true, output: formatBranchList(state), state };
+    }
+    const name = args[0];
+    if (args.length === 1 && name !== undefined && !name.startsWith("-")) {
+      try {
+        return { ok: true, output: "", state: createBranch(state, name) };
+      } catch (error) {
+        return fail(state, errorMessage(error, "git branch failed."));
+      }
+    }
+    return fail(state, "Usage: git branch [<name>]");
+  }
+
+  if (subcommand === "switch") {
+    const target = args[0];
+    try {
+      if (args.length === 1 && target !== undefined && !target.startsWith("-")) {
+        const next = switchBranch(state, target);
+        return {
+          ok: true,
+          output: next === state ? `Already on '${target}'` : `Switched to branch '${target}'`,
+          state: next,
+        };
+      }
+      if (args.length === 2 && target === "-c" && args[1] !== undefined) {
+        const name = args[1];
+        return {
+          ok: true,
+          output: `Switched to a new branch '${name}'`,
+          state: createAndSwitchBranch(state, name),
+        };
+      }
+    } catch (error) {
+      return fail(state, errorMessage(error, "git switch failed."));
+    }
+    return fail(state, "Usage: git switch <branch> | git switch -c <new-branch>");
+  }
+
+  if (subcommand === "checkout") {
+    if (args.includes("--")) {
+      return fail(
+        state,
+        "git checkout: restoring files is not supported. Supported: git checkout <branch> | git checkout -b <new-branch> (or use git switch).",
+      );
+    }
+    const target = args[0];
+    try {
+      if (args.length === 1 && target !== undefined && !target.startsWith("-")) {
+        return {
+          ok: true,
+          output: `Switched to branch '${target}'`,
+          state: switchBranch(state, target),
+        };
+      }
+      if (args.length === 2 && target === "-b" && args[1] !== undefined) {
+        const name = args[1];
+        return {
+          ok: true,
+          output: `Switched to a new branch '${name}'`,
+          state: createAndSwitchBranch(state, name),
+        };
+      }
+    } catch (error) {
+      return fail(state, errorMessage(error, "git checkout failed."));
+    }
+    return fail(
+      state,
+      "Usage: git checkout <branch> | git checkout -b <new-branch> (or use git switch)",
+    );
+  }
+
+  if (subcommand === "merge") {
+    const branch = args[0];
+    if (args.length !== 1 || branch === undefined) {
+      return fail(state, "Usage: git merge <branch>");
+    }
+    try {
+      const outcome = mergeBranch(state, branch, {
+        commitId: options.commitId ?? nextCommitId(state),
+        author: options.author ?? "Developer",
+        timestamp: options.timestamp ?? "2026-01-01T00:00:00.000Z",
+      });
+      const output =
+        outcome.kind === "up-to-date"
+          ? "Already up to date."
+          : outcome.kind === "fast-forward"
+            ? "Fast-forward"
+            : "Merge made by the 'three-way' strategy.";
+      return { ok: true, output, state: outcome.state };
+    } catch (error) {
+      return fail(state, errorMessage(error, "git merge failed."));
     }
   }
 

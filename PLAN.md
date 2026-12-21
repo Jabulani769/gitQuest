@@ -191,3 +191,44 @@ tests/e2e/    # Playwright specs
 Backend/DB/auth/hosting, real Git execution, GitHub simulation (PRs/issues),
 sandbox S6, multiplayer, live AI dialogue (Maya is scripted), analytics,
 monetization, localization. Each arrives only with its phase ADR (docs/11).
+
+## 9. Phase 2 — Foundational Git sandbox (docs/11 Phase 2)
+
+Status: in progress. Baseline: Phase 1 complete and checkpointed (`540f128`).
+
+### 9.1 Definition of done (per increment)
+
+- New behavior covered by a test that failed before the change (TDD, WORKFLOW.md).
+- `npm run check` green; no skipped or focused tests.
+- No nondeterminism in `src/git/` or `src/game/` (ids, clocks, seeds injected).
+- The UI never owns Git state; unsupported commands/flags return honest errors.
+- PLAN.md row updated with evidence (test names/counts, commit hash) and a commit created.
+
+### 9.2 docs/11 Phase 2 exit criteria
+
+| Criterion | Evidence required |
+|---|---|
+| Player can independently perform foundational workflows | Sandbox e2e: happy path (status/add/commit/diff/log/branch/switch/merge) |
+| Common mistakes are recoverable | Conflict-resolution e2e + reset e2e; honest domain errors |
+| Domain tests cover supported operations | Unit tests per command, including a conflict scenario |
+| Deliverables: disposable sandboxes, contextual hints, evidence framework | Sandbox logic tests, S6 component tests, evidence tests |
+
+### 9.3 Increment status
+
+| Increment | Scope | Status | Evidence |
+|---|---|---|---|
+| P2-1 | Domain commands: `diff`, `log`, `branch`, `switch` (+ `checkout` subset), `merge` (fast-forward + clean three-way); honest errors for unsupported flags | ✅ | `src/git/{diff,log,branches,merge,commands}.test.ts`; 127 git domain tests; gate 195 passed; commit `feat(git): add diff, log, branch, switch, checkout and merge commands` |
+| P2-2 | Conflict model: merge state, conflict entries, conflict-aware `status`, resolve (edit + add + commit), abort/retry | ⏳ | — |
+| P2-3 | Sandbox: disposable seeded repositories, reset, optional challenges, zero effect on career state | ⏳ | — |
+| P2-4 | Evidence framework: generalised mission evaluation + Understanding/Application/Transfer skill evidence, persisted | ⏳ | — |
+| P2-5 | S6 Sandbox screen: terminal-first workspace, repo graph, challenge list, layered hints, reset confirmation | ⏳ | — |
+| P2-6 | Tests: S6 component tests; e2e sandbox happy path, conflict resolution, reset | ⏳ | — |
+| P2-7 | Phase exit review: re-read docs/11 criteria, status-sync docs, completion report | ⏳ | — |
+
+Amendments/assumptions recorded during Phase 2 are appended to §9.4 as they are
+decided (designs have no S6 screen yet: the existing visual language, docs/06 and
+`src/ui/tokens.css` are followed).
+
+### 9.4 Recorded assumptions
+
+- (to be filled during Phase 2)
