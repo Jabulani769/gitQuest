@@ -6,6 +6,7 @@ import {
   getSandboxChallenge,
   SANDBOX_CHALLENGES,
   type SandboxSession,
+  sandboxSkillEvidence,
 } from "../../game/sandbox.ts";
 import { getStatus } from "../../git/status.ts";
 
@@ -35,6 +36,8 @@ const challenge = $derived(
   session.challengeId === null ? undefined : getSandboxChallenge(session.challengeId),
 );
 const evaluation = $derived(evaluateSandboxChallenge(session));
+// Session-only evidence display: the sandbox never writes to career evidence.
+const demonstratedSkills = $derived(sandboxSkillEvidence(session));
 const status = $derived(getStatus(session.repository));
 const files = $derived([...session.repository.workingTree.keys()].sort());
 const commits = $derived(
@@ -222,6 +225,14 @@ function confirmReset() {
           </ul>
           {#if evaluation.complete}
             <p class="complete-note" role="status">Challenge complete.</p>
+          {/if}
+          {#if demonstratedSkills.length > 0}
+            <h3>Skills shown</h3>
+            <ul class="skill-list">
+              {#each demonstratedSkills as entry (entry.id)}
+                <li>{entry.skill} · {entry.dimension}</li>
+              {/each}
+            </ul>
           {/if}
         </section>
       {/if}
@@ -488,6 +499,31 @@ function confirmReset() {
   .check-icon {
     font-family: var(--font-code);
     color: var(--v2-mint);
+  }
+
+  h3 {
+    margin: 4px 0 0;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .skill-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .skill-list li {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--evidence-bg);
+    border: 1px solid var(--border);
+    color: var(--muted);
   }
 
   .complete-note {

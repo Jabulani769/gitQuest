@@ -70,7 +70,9 @@ Companion docs: [AGENTS.md](AGENTS.md) (rules), [README.md](README.md) (product 
 
 ## Current phase
 
-Phase 1 - First playable vertical slice (docs/11), increments I0–I5 in [PLAN.md](PLAN.md):
-the simulated Git domain in `src/git/` comes first, then the Svelte 5 UI
-([docs/adr/0002-ui-framework-svelte.md](docs/adr/0002-ui-framework-svelte.md)).
-Backend, database, and auth remain open (docs/12 §4).
+Phase 2 - Foundational Git sandbox (docs/11) is implemented, on top of the
+Phase 1 Mission 01 slice. The simulated Git domain in `src/git/` covers status,
+add, commit, diff, log, branch, switch/checkout, merge and conflict resolution;
+S6 Sandbox, sandbox challenges, layered hints and the skill evidence framework
+are in place ([PLAN.md](PLAN.md) §9). Backend, database, and auth remain open
+(docs/12 §4).

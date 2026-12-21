@@ -206,12 +206,14 @@ Status: in progress. Baseline: Phase 1 complete and checkpointed (`540f128`).
 
 ### 9.2 docs/11 Phase 2 exit criteria
 
-| Criterion | Evidence required |
+| Criterion | Evidence |
 |---|---|
-| Player can independently perform foundational workflows | Sandbox e2e: happy path (status/add/commit/diff/log/branch/switch/merge) |
-| Common mistakes are recoverable | Conflict-resolution e2e + reset e2e; honest domain errors |
-| Domain tests cover supported operations | Unit tests per command, including a conflict scenario |
-| Deliverables: disposable sandboxes, contextual hints, evidence framework | Sandbox logic tests, S6 component tests, evidence tests |
+| Player can independently perform foundational workflows | e2e `tests/e2e/sandbox.spec.ts` happy path (edit → status → add → commit → challenge complete) and conflict resolution; command allowlist unit tests in `src/git/commands.test.ts` for diff/log/branch/switch/checkout/merge |
+| Common mistakes are recoverable | e2e conflict resolution + reset confirmation; `src/git/merge.test.ts` covers abort and retry; unsupported commands return honest errors |
+| Domain tests cover supported operations | Per-command suites: `src/git/{commands,diff,log,branches,merge,commit,status,repository,seed}.test.ts`, including conflicting merges |
+| Deliverables: disposable sandboxes, contextual hints, evidence framework | `src/game/sandbox.test.ts` (20), `src/game/evidence.test.ts` (10), `src/ui/screens/Sandbox.test.ts` (10) |
+
+Final gate after P2-7: `npm run check` 251 tests / 23 files; `npm run test:e2e` 6/6.
 
 ### 9.3 Increment status
 
@@ -223,7 +225,7 @@ Status: in progress. Baseline: Phase 1 complete and checkpointed (`540f128`).
 | P2-4 | Evidence framework: generalised mission evaluation + Understanding/Application/Transfer skill evidence, persisted | ✅ | `src/game/evidence.test.ts` (dedupe/sort, rule collection, M01 mapping incl. typed-status transfer, sandbox mapping); persistence round-trip + legacy default in `src/game/persistence.test.ts`; gate 241 passed; commit `feat(game): add skill evidence framework and persist it` |
 | P2-5 | S6 Sandbox screen: terminal-first workspace, repo graph, challenge list, layered hints, reset confirmation | ✅ | `src/ui/screens/Sandbox.svelte` + 9 component tests in `Sandbox.test.ts`; `#/sandbox` route in App; TopNav link (HQ test updated); gate 250 passed; commit `feat(ui): add the S6 sandbox screen` |
 | P2-6 | Tests: S6 component tests; e2e sandbox happy path, conflict resolution, reset | ✅ | 9 S6 component tests; `tests/e2e/sandbox.spec.ts` 3/3 (happy path + career isolation, conflict resolution, reset confirmation); full e2e 6/6; gate 250 passed; commit `test(e2e): cover the sandbox happy path, conflict and reset` |
-| P2-7 | Phase exit review: re-read docs/11 criteria, status-sync docs, completion report | ⏳ | — |
+| P2-7 | Phase exit review: re-read docs/11 criteria, status-sync docs, completion report | ✅ | §9.2 criteria mapped to evidence; WORKFLOW current phase synced; S6 skill display added in review; gate 251 passed, e2e 6/6; commit `docs: close out Phase 2 and sync status` |
 
 Amendments/assumptions recorded during Phase 2 are appended to §9.4 as they are
 decided (designs have no S6 screen yet: the existing visual language, docs/06 and

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import { createSandboxSession, type SandboxSession } from "../../game/sandbox.ts";
+import { executeGitCommand } from "../../git/commands.ts";
 import Sandbox from "./Sandbox.svelte";
 
 function renderSandbox(overrides: { session?: SandboxSession } = {}) {
@@ -148,5 +149,19 @@ describe("Sandbox (S6)", () => {
     expect(screen.getByRole("region", { name: /challenge progress/i })).toBeTruthy();
     expect(screen.getByText("Created a commit")).toBeTruthy();
     expect(screen.getByText("Working tree is clean")).toBeTruthy();
+  });
+
+  it("shows skill evidence demonstrated in the sandbox", () => {
+    const session = createSandboxSession({ challengeId: "merge-branch" });
+    const merged = executeGitCommand(session.repository, "git merge feature", {
+      commitId: "merge-sandbox",
+      author: "Ada",
+      timestamp: "2026-01-02T10:00:00.000Z",
+    });
+
+    renderSandbox({ session: { ...session, repository: merged.state } });
+
+    expect(screen.getByText("merging · application")).toBeTruthy();
+    expect(screen.getByText("merging · understanding")).toBeTruthy();
   });
 });
