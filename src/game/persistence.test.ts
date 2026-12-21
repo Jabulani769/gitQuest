@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { stageFile, writeFile } from "../git/repository.ts";
 import { seedPulseRepository } from "../git/seed.ts";
+import { addEvidence, createEvidenceLog, makeSkillEvidence } from "./evidence.ts";
 import { createEmptyEvidence, recordGitStatus, recordStagedIndexHtml } from "./mission01.ts";
 import { deserializeAppState, serializeAppState } from "./persistence.ts";
 
@@ -52,6 +53,31 @@ describe("persistence round-trip", () => {
     delete json.repository.merge;
 
     expect(deserializeAppState(JSON.stringify(json)).repository.merge).toBeNull();
+  });
+
+  it("restores skill evidence", () => {
+    const log = addEvidence(createEvidenceLog(), [
+      makeSkillEvidence({
+        skill: "merging",
+        dimension: "application",
+        source: "sandbox:merge-branch",
+        detail: "Merged a branch in the sandbox",
+      }),
+    ]);
+
+    const loaded = deserializeAppState(
+      serializeAppState(null, seedPulseRepository(), createEmptyEvidence(), log),
+    );
+    expect(loaded.skillEvidence).toEqual(log);
+  });
+
+  it("defaults skill evidence to empty for saves written before it existed", () => {
+    const json = JSON.parse(
+      serializeAppState(null, seedPulseRepository(), createEmptyEvidence()),
+    ) as { skillEvidence?: unknown };
+    delete json.skillEvidence;
+
+    expect(deserializeAppState(JSON.stringify(json)).skillEvidence).toEqual(createEvidenceLog());
   });
 });
 

@@ -2,6 +2,12 @@ import { getHeadCommit, getHeadSnapshot } from "../git/repository.ts";
 import { SEED_COMMIT_ID } from "../git/seed.ts";
 import { getStatus } from "../git/status.ts";
 import type { Commit, RepositoryState } from "../git/types.ts";
+import {
+  collectSkillEvidence,
+  type EvidenceRule,
+  makeSkillEvidence,
+  type SkillEvidence,
+} from "./evidence.ts";
 
 /** Canonical task text from docs/05 (designs disagree; doc 05 wins, ruling 3). */
 export const TARGET_HEADING = "Pulse — Your Work, Connected.";
@@ -175,3 +181,57 @@ export const MISSION01_HINTS: Readonly<Record<Exclude<Mission01Step, "done">, st
   commit: "Commit the staged change with a short message.",
   verify: "Run git status in the terminal to check the tree is clean.",
 };
+
+/** How Mission 01 checks map to demonstrated skill (docs/03 §3). */
+export const MISSION01_SKILL_RULES: readonly EvidenceRule[] = [
+  {
+    checkId: "heading",
+    skill: "working-tree",
+    dimension: "application",
+    detail: "Edited a file in the working tree",
+  },
+  {
+    checkId: "staged",
+    skill: "staging",
+    dimension: "application",
+    detail: "Staged the intended change",
+  },
+  {
+    checkId: "commit",
+    skill: "committing",
+    dimension: "application",
+    detail: "Created a commit from the index",
+  },
+  {
+    checkId: "status",
+    skill: "status",
+    dimension: "understanding",
+    detail: "Interpreted git status",
+  },
+];
+
+/**
+ * Evidence demonstrated by the current Mission 01 state. Typing `git status`
+ * instead of using the guided chip adds transfer evidence: the same concept
+ * applied independently in the terminal (docs/03 §3).
+ */
+export function mission01SkillEvidence(
+  state: RepositoryState,
+  evidence: Mission01Evidence,
+): readonly SkillEvidence[] {
+  const evaluation = evaluateMission01(state, evidence);
+  const entries = collectSkillEvidence("mission-01", evaluation, MISSION01_SKILL_RULES);
+  const statusPassed = evaluation.checks.some((check) => check.id === "status" && check.passed);
+  if (statusPassed && !evidence.gitStatusViaGuidedChip) {
+    return [
+      ...entries,
+      makeSkillEvidence({
+        source: "mission-01",
+        skill: "terminal",
+        dimension: "transfer",
+        detail: "Ran git status without the guided chip",
+      }),
+    ];
+  }
+  return entries;
+}

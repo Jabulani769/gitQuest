@@ -1,4 +1,10 @@
 import type { Commit, FileMap, MergeState, RepositoryState } from "../git/types.ts";
+import {
+  createEvidenceLog,
+  type EvidenceLog,
+  SKILL_DIMENSIONS,
+  type SkillDimension,
+} from "./evidence.ts";
 import type { Mission01Evidence } from "./mission01.ts";
 import { createEmptyEvidence } from "./mission01.ts";
 
@@ -35,6 +41,7 @@ export interface LoadedAppState {
   readonly profile: PlayerProfile | null;
   readonly repository: RepositoryState;
   readonly evidence: Mission01Evidence;
+  readonly skillEvidence: EvidenceLog;
 }
 
 function toPairs(map: FileMap): SerializedPairs {
@@ -45,11 +52,16 @@ function toMap(pairs: SerializedPairs): FileMap {
   return new Map(pairs);
 }
 
-/** Serialize profile + repository + mission evidence to a versioned JSON string. */
+/**
+ * Serialize profile + repository + mission evidence + skill evidence to a
+ * versioned JSON string. `skillEvidence` was added after v1 shipped; it is
+ * optional so older saves and callers keep working (missing = empty log).
+ */
 export function serializeAppState(
   profile: PlayerProfile | null,
   repository: RepositoryState,
   evidence: Mission01Evidence,
+  skillEvidence: EvidenceLog = createEvidenceLog(),
 ): string {
   const serializedRepository: SerializedRepository = {
     commits: [...repository.commits.values()].map((commit) => ({
@@ -71,6 +83,7 @@ export function serializeAppState(
     profile,
     repository: serializedRepository,
     evidence,
+    skillEvidence,
   });
 }
 
@@ -106,6 +119,33 @@ function requireBool(value: unknown, field: string): boolean {
     throw corrupted(`'${field}' must be a boolean`);
   }
   return value;
+}
+
+function requireSkillEvidence(value: unknown): EvidenceLog {
+  if (value === undefined) {
+    return createEvidenceLog();
+  }
+  if (!isRecord(value) || !Array.isArray(value.entries)) {
+    throw corrupted("'skillEvidence.entries' must be an array");
+  }
+  return {
+    entries: value.entries.map((entry, i) => {
+      if (!isRecord(entry)) {
+        throw corrupted(`'skillEvidence.entries[${i}]' must be an object`);
+      }
+      const dimension = requireString(entry.dimension, "skillEvidence.dimension");
+      if (!SKILL_DIMENSIONS.includes(dimension as SkillDimension)) {
+        throw corrupted(`'skillEvidence.entries[${i}].dimension' is not a skill dimension`);
+      }
+      return {
+        id: requireString(entry.id, "skillEvidence.id"),
+        skill: requireString(entry.skill, "skillEvidence.skill"),
+        dimension: dimension as SkillDimension,
+        source: requireString(entry.source, "skillEvidence.source"),
+        detail: requireString(entry.detail, "skillEvidence.detail"),
+      };
+    }),
+  };
 }
 
 function requireMergeState(value: unknown): MergeState | null {
@@ -235,5 +275,5 @@ export function deserializeAppState(json: string): LoadedAppState {
     };
   }
 
-  return { profile, repository, evidence };
+  return { profile, repository, evidence, skillEvidence: requireSkillEvidence(raw.skillEvidence) };
 }

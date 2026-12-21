@@ -1,12 +1,14 @@
 <script lang="ts">
 import { push, router } from "svelte-spa-router";
 import { getCareerStats } from "./game/career.ts";
+import { addEvidence, createEvidenceLog, type EvidenceLog } from "./game/evidence.ts";
 import {
   createEmptyEvidence,
   evaluateMission01,
   getMission01Step,
   MISSION_FILE,
   type Mission01Evidence,
+  mission01SkillEvidence,
   recordEditedIndexHtml,
   recordGitStatus,
   recordHintUsed,
@@ -51,10 +53,14 @@ const loaded = loadInitial();
 let profile = $state<PlayerProfile | null>(loaded?.profile ?? null);
 let repository = $state<RepositoryState>(loaded?.repository ?? seedPulseRepository());
 let evidence = $state<Mission01Evidence>(loaded?.evidence ?? createEmptyEvidence());
+let skillEvidence = $state<EvidenceLog>(loaded?.skillEvidence ?? createEvidenceLog());
 
 $effect(() => {
   try {
-    localStorage.setItem(STORAGE_KEY, serializeAppState(profile, repository, evidence));
+    localStorage.setItem(
+      STORAGE_KEY,
+      serializeAppState(profile, repository, evidence, skillEvidence),
+    );
   } catch {
     // Storage full/unavailable: play continues in-memory for this session.
   }
@@ -96,6 +102,14 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong.";
 }
 
+/**
+ * Fold demonstrated skills into the persistent evidence log. Called after
+ * domain actions; addEvidence is idempotent, so repeats are free.
+ */
+function syncSkillEvidence() {
+  skillEvidence = addEvidence(skillEvidence, mission01SkillEvidence(repository, evidence));
+}
+
 function commitOptions() {
   return {
     commitId: nextCommitId(repository),
@@ -110,6 +124,7 @@ function handleWriteFile(path: string, contents: string) {
   if (path === MISSION_FILE) {
     evidence = recordEditedIndexHtml(evidence);
   }
+  syncSkillEvidence();
 }
 
 function handleStageFile(path: string): ActionResult {
@@ -118,6 +133,7 @@ function handleStageFile(path: string): ActionResult {
     if (path === MISSION_FILE) {
       evidence = recordStagedIndexHtml(evidence);
     }
+    syncSkillEvidence();
     return { ok: true };
   } catch (error) {
     return { ok: false, error: errorMessage(error) };
@@ -141,6 +157,7 @@ function handleCommit(message: string): ActionResult {
       author: options.author,
       timestamp: options.timestamp,
     });
+    syncSkillEvidence();
     return { ok: true };
   } catch (error) {
     return { ok: false, error: errorMessage(error) };
@@ -158,6 +175,7 @@ function handleRunCommand(input: string, viaGuidedChip: boolean): { ok: boolean;
     if (tokens[1] === "add" && (tokens[2] === MISSION_FILE || tokens[2] === ".")) {
       evidence = recordStagedIndexHtml(evidence);
     }
+    syncSkillEvidence();
   }
   return { ok: result.ok, output: result.output };
 }

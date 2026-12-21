@@ -4,6 +4,7 @@ import { getHeadCommit, stageFile, writeFile } from "../git/repository.ts";
 import { SEED_COMMIT_ID, seedPulseRepository } from "../git/seed.ts";
 import { getStatus } from "../git/status.ts";
 import type { RepositoryState } from "../git/types.ts";
+import { collectSkillEvidence, type EvidenceRule, type SkillEvidence } from "./evidence.ts";
 
 /**
  * Disposable sandbox practice (docs/04 §4, docs/13 S6). A sandbox session owns
@@ -263,6 +264,59 @@ export function evaluateSandboxChallenge(
     complete: checks.every((check) => check.passed),
     checks,
   };
+}
+
+/** How each sandbox challenge maps to demonstrated skill (docs/03 §3). */
+export const SANDBOX_SKILL_RULES: Readonly<Record<string, readonly EvidenceRule[]>> = {
+  "first-commit": [
+    {
+      checkId: "commit",
+      skill: "committing",
+      dimension: "application",
+      detail: "Committed a change in the sandbox",
+    },
+  ],
+  "merge-branch": [
+    {
+      checkId: "merged",
+      skill: "merging",
+      dimension: "application",
+      detail: "Merged a branch in the sandbox",
+    },
+    {
+      checkId: "both-changes",
+      skill: "merging",
+      dimension: "understanding",
+      detail: "Kept both branch changes",
+    },
+  ],
+  "resolve-conflict": [
+    {
+      checkId: "merged",
+      skill: "merging",
+      dimension: "application",
+      detail: "Committed a merge",
+    },
+    {
+      checkId: "no-markers",
+      skill: "conflict-resolution",
+      dimension: "application",
+      detail: "Resolved conflict markers",
+    },
+  ],
+};
+
+/** Skill evidence demonstrated by the active sandbox challenge. */
+export function sandboxSkillEvidence(session: SandboxSession): readonly SkillEvidence[] {
+  const evaluation = evaluateSandboxChallenge(session);
+  if (evaluation === null) {
+    return [];
+  }
+  return collectSkillEvidence(
+    `sandbox:${evaluation.challengeId}`,
+    evaluation,
+    SANDBOX_SKILL_RULES[evaluation.challengeId] ?? [],
+  );
 }
 
 /** Add the active challenge to the completed list once its checks all pass. */
