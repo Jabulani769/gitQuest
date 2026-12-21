@@ -48,8 +48,8 @@ Resolve these during design and prototyping:
 
 ## 4. Open technical questions
 
-Do not decide these without inspecting the eventual repository and validating requirements:
-- Frontend framework.
+Do not decide these without inspecting the eventual repository and validating requirements. Items already decided are marked as such and are not open:
+- Frontend framework - decided: Svelte 5 + Vite (ADR 0002).
 - Backend framework.
 - Database.
 - Authentication provider.

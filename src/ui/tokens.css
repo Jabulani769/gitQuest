@@ -1,0 +1,112 @@
+/*
+ * Design tokens — canonical source: designs/theme-colors.xlsx, extended with
+ * the v2 screen redesign palette (designs/v2/*.png, sampled per region).
+ * Both theme sets are defined here and selectable via data-theme on <html>
+ * (default dark; TopNav toggle, persisted under "ui-preferences").
+ * Text-entry borders use --muted instead of --border-strong: measured
+ * contrast of --border-strong against surfaces is 1.59:1 (light) / 2.90:1
+ * (dark), below the 3:1 non-text minimum; --muted passes in both themes.
+ * --danger / --warning-bg are the only non-token additions: the spreadsheet
+ * defines no error colour, but the S1/S4 designs require error states.
+ */
+:root {
+  --bg: #eef0f6;
+  --surface: #ffffff;
+  --border: #dde0ea;
+  --border-strong: #c9cddb;
+  --text: #14172b;
+  --muted: #555b73;
+  --disabled-text: #6b7088;
+  --primary: #4338ca;
+  --primary-text: #ffffff;
+  --accent-secondary: #4338ca;
+  --info-bg: #e0e7ff;
+  --info-text: #1e1b4b;
+  --goal-label: #3730a3;
+  --chip-bg: #dcefe4;
+  --chip-text: #14532d;
+  --evidence-bg: #f4f5f8;
+  --success: #166534;
+  --focus: #b45309;
+  --danger: #b91c1c;
+  --danger-bg: #fef2f2;
+  --warning: #b45309;
+  --warning-bg: #fffbeb;
+
+  --font-heading: "Space Grotesk", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+  --font-code: "JetBrains Mono", ui-monospace, monospace;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* v2 screen redesign (designs/v2) additions. Light theme keeps the
+     existing MVP look, so these map onto the current light palette. */
+  --v2-primary-bright: #4338ca;
+  --v2-primary-soft: #4338ca;
+  --v2-primary-gradient: linear-gradient(135deg, #4338ca 0%, #3730a3 100%);
+  --v2-teal: #0f766e;
+  --v2-mint: #166534;
+  --v2-amber: #b45309;
+  --v2-amber-text: #fffbeb;
+  --v2-card-raised: #f4f5f8;
+  --v2-editor-bg: #ffffff;
+  --v2-dot: transparent;
+  --v2-changed-bg: #fffbeb;
+  --v2-changed-border: #b45309;
+  --v2-nav-bg: #ffffff;
+  --v2-shadow: 0 1px 2px rgb(20 23 43 / 0.06);
+  /* The mission hero is indigo in both themes, so its on-colour content is
+     theme-independent. */
+  --v2-on-primary: #ffffff;
+  --v2-on-primary-muted: rgb(255 255 255 / 0.78);
+  --v2-graph-node: #5eead4;
+  --v2-graph-next: #fbbf24;
+}
+
+:root[data-theme="dark"] {
+  /* v2 design palette (sampled from designs/v2/*.png). */
+  --bg: #0b0d1c;
+  --surface: #171a33;
+  --border: #2a2e4d;
+  --border-strong: #3a3f6b;
+  --text: #eef0ff;
+  --muted: #a3a9d6;
+  --disabled-text: #6e7396;
+  --primary: #4338ca;
+  --primary-text: #ffffff;
+  --accent-secondary: #8b8fff;
+  --info-bg: #232855;
+  --info-text: #e0e7ff;
+  --goal-label: #a5b4fc;
+  --chip-bg: #14391f;
+  --chip-text: #bbf7d0;
+  --evidence-bg: #0b0d1c;
+  --success: #34d399;
+  --focus: #fbbf24;
+  --danger: #f87171;
+  --danger-bg: #33181d;
+  --warning: #fbbf24;
+  --warning-bg: #33270f;
+
+  --v2-primary-bright: #5b5fef;
+  --v2-primary-soft: #6158d2;
+  --v2-primary-gradient: linear-gradient(135deg, #5a48e8 0%, #4338ca 60%, #3b2fb5 100%);
+  --v2-teal: #0f766e;
+  --v2-mint: #5eead4;
+  --v2-amber: #fbbf24;
+  --v2-amber-text: #3b2a00;
+  --v2-card-raised: #1f2347;
+  --v2-editor-bg: #0a0c1a;
+  --v2-dot: #232a4a;
+  --v2-changed-bg: #2b2510;
+  --v2-changed-border: #fbbf24;
+  --v2-nav-bg: #0e1124;
+  --v2-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+}

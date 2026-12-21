@@ -1,0 +1,193 @@
+# PLAN.md — GitQuest delivery plan
+
+Status: Approved 2026-12-20. Rulings in §7 are final for this plan; changing them
+requires updating this file and the affected ADR/doc (docs/12 change control).
+
+## 1. Goal of this plan
+
+Ship the first playable vertical slice (docs/11 Phase 1): Mission 01 "First Commit"
+(docs/05) playable end-to-end in the browser, simulation-first (no real Git, no
+shell execution), with `src/git/` as the sole source of Git truth.
+
+Smallest playable loop: seeded Pulse repo (initial commit on `main`, placeholder
+heading) → edit `index.html` heading to `Pulse — Your Work, Connected.` → inspect
+diff → stage → commit (snapshot from index) → guided `git status` shows clean.
+One learning outcome: distinguish repo files → working-tree edit → modified/diff →
+staging → commit snapshot → clean status, and connect it to `git status`.
+
+## 2. Constraints carried into every increment
+
+- Gameplay-first, low player-facing text; no arbitrary mission locks (D-06).
+- Visual, guided-terminal, and future real-Git modes share one semantic model.
+- UI never owns Git state; screens render `RepositoryState` from `src/git/`.
+- Deterministic domain: ids, author, timestamps are injected; no `Date.now()` or
+  randomness inside `src/git/` or mission logic.
+- No real Git/shell in the client. Simulated commands are an allowlist
+  (`git status`, `git add`, `git commit`) parsed in the domain; unsupported
+  commands/flags produce honest, helpful errors.
+- Gate after every increment: `npm run check` (typecheck incl. `svelte-check`,
+  Biome lint, unit + component tests) must be green before moving on.
+- No git commits unless explicitly requested.
+
+## 3. Screen → increment map
+
+MVP screens are S1–S5 (docs/13). "Needed first" = minimum subset that makes the
+Mission 01 loop playable; the rest is explicitly deferred.
+
+| Screen | Increment | Needed for M01 loop | Deferred |
+|---|---|---|---|
+| S1 Profile Setup | I3 | Name (2–30 chars, inline validation), colour pick → initials avatar, defaults, persists locally, Enter submits | Avatar art, profile editing (S13) |
+| S2 Headquarters | I3 | Player card, Pulse card, one primary action (Start Mission 01), Maya inbox (1 message), non-gating copy: "Explore any mission that's available." | Other missions, incidents, XP display |
+| S3 Mission Briefing | I3 | Title/context/goal, success criteria, `index.html` chip, Start/Back, no hints/solutions | "More detail" expander content |
+| S4 Project Workspace | I4 | File explorer; minimal `textarea` editor (`index.html`); source control (changes/staged, stage/unstage click+keyboard, diff, message prefilled `Update homepage heading`, commit button); commit graph; accessible terminal (`git status`, guided chips, `aria-live` output, honest errors); mission tracker + hint; scripted Maya chat | Drag-and-drop (click/keyboard is primary), preview pane, partial staging, multi-file richness, CodeMirror/xterm |
+| S5 Mission Debrief | I5 | Evidence checklist **derived from repository state + recorded evidence events** (never a commit chip when no commit exists), new-commit chip only when a player commit exists, Continue/Back to HQ, Try again when incomplete. No XP | Mastery scoring, career update beyond completion flag |
+| S6–S13 | — | Out of scope for this plan | Docs/11 Phases 2–6 |
+
+## 4. Increments
+
+Each increment is small, testable, and independently verifiable. `npm run check`
+green is the exit gate for every one.
+
+### I0 — Scaffolding + toolchain *(docs/11 Phase 0)*
+- Install: `svelte@5.62.0`, `svelte-spa-router@5.1.1` (hash routing),
+  `vite@8.4.4`, `@sveltejs/vite-plugin-svelte@7.3.3`, `svelte-check@4.8.1`,
+  `@testing-library/svelte@5.4.2`, `@testing-library/user-event@14.6.15`,
+  `jsdom@31.3.0`, `@fontsource/space-grotesk`, `@fontsource/inter`,
+  `@fontsource/jetbrains-mono` (exact versions recorded at install time),
+  `@sveltejs/ts-content-mapper@0.2.1` (required by svelte-check under
+  TypeScript 7; discovered during I0).
+- `vite.config.ts`, `svelte.config.js`, root `index.html`, `src/main.ts`,
+  `src/App.svelte` shell, `src/ui/tokens.css` (both token sets from
+  `theme-colors.xlsx`; dark default, `data-theme` on `<html>`).
+- Scripts: `dev`, `build`, `preview`; `typecheck` gains `svelte-check`.
+- Fix `package.json` engines to `>=26`. Status-sync stale doc lines (WORKFLOW
+  "Current phase", docs/07 status, docs/12 §4) — no decision changes.
+- Vitest split: `unit` project (node) + `component` project (jsdom, Svelte plugin).
+- *Assumptions:* routing = svelte-spa-router hash routes
+  (`#/`, `#/hq`, `#/briefing`, `#/workspace`, `#/debrief`).
+- *Exit:* placeholder shell renders via `npm run dev`; `npm run check` green.
+
+### I1 — Git domain completion *(docs/11 Phase 0 exit)*
+- `Commit` extended with `author` + `timestamp` (both injected).
+- Full-tree index semantics: seeded index = initial snapshot; unstaging a tracked
+  file restores its HEAD version; commit snapshot = index. Existing tests updated.
+- `commit(state, message, {id, author, timestamp})` — rejects empty message and
+  no-change commits; parent = previous HEAD; advances branch (or detached HEAD).
+- `getStatus(state)`, `diffLines`/`getStagedDiff`/`getWorkingDiff` — derived only.
+- `seedPulseRepository()` — flat tree per doc 05 (`index.html`, `style.css`,
+  `app.js`, `README.md`), placeholder heading, initial commit on `main`,
+  deterministic injected defaults (id/author/timestamp overridable).
+- `executeGitCommand` allowlist: `git status` (clean output exactly
+  `On branch main\nnothing to commit, working tree clean`), `git add <path>`,
+  `git commit -m "..."`; typo suggestion (e.g. `comit` → "Did you mean 'commit'?").
+- *Exit:* domain tests prove visual/command parity and the full I1 loop;
+  `npm run check` green.
+
+### I2 — Mission logic + persistence
+- `src/game/mission01.ts`: target heading constant (doc 05 wins over designs),
+  evidence record (opened/edited/staged/status-inspected/hint-used/guided-vs-typed),
+  pure `evaluateMission01(state, evidence)` → per-criterion checks. "Staged" is a
+  pre-commit checkpoint evidence event; final state must be clean.
+- `src/game/persistence.ts`: versioned (v1) serialization of profile + repository
+  (Maps ⇄ arrays) + evidence; pure round-trip functions, corrupt-data errors.
+- *Exit:* unit tests for evaluator criteria and serialization round-trip;
+  `npm run check` green.
+
+### I3 — App shell, tokens, S1–S3
+- Routing via svelte-spa-router; App owns profile/repository/evidence state and
+  persists to `localStorage` (guest-only; backend/auth stay open questions).
+- Tokens + `@fontsource` fonts (no runtime network). Desktop-first layout.
+  AMENDED 2026-12-20: light/dark toggle ships in TopNav now (dark default,
+  stored choice under the separate `ui-preferences` key wins; no
+  `prefers-color-scheme` yet). The Settings screen (S13) remains deferred —
+  only the toggle was pulled forward into the MVP.
+- S1, S2, S3 per §3 with component tests (validation, navigation, primary action).
+- *Exit:* new player can go S1 → S2 → S3 → (stub) workspace; reload keeps profile;
+  `npm run check` green.
+
+### I4 — S4 Project Workspace (playable loop)
+- Panels per §3; all actions call domain functions through App callbacks
+  (editor → `writeFile`, Stage → `stageFile`, Unstage → `unstageFile`,
+  Commit → `commit`, terminal → `executeGitCommand`). Diff shows exactly what
+  will be committed. Keyboard/click parity for every action; terminal output in
+  an `aria-live` region; mission tracker + layered hint; Maya messages scripted
+  per step (1–2 sentences).
+- *Exit:* Mission 01 completable in-browser; component tests for staging/commit/
+  terminal/error states; keyboard-only playthrough works; `npm run check` green.
+
+### I5 — S5 Debrief + resume + e2e
+- S5 success/incomplete states from evaluator; commit chip only if a player
+  commit exists; completion persisted and reflected on S2.
+- Refresh/resume mid-mission verified (localStorage reload restores repo+evidence).
+- Playwright e2e (`@playwright/test`, separate config, not part of `check` until
+  stable): full M01 happy path.
+- Doc status-sync leftovers if any.
+- *Exit:* docs/11 Phase 1 exit criteria (new player completes M01 without long
+  reading — playtest itself is I6; refresh/resume works; mission state derived
+  from Git engine; drag alternatives exist); `npm run check` green; e2e green
+  or its failure documented as a limitation.
+
+### I6 — Playtesting *(owner-run; not executed in this plan's build increments)*
+- Beginner / some-Git / experienced sessions per docs/11 §4; observe hesitation,
+  staging-vs-commit understanding, terminal transition. Fixes only; no new scope.
+
+## 5. Test strategy
+
+- **Unit** (Vitest `unit` project, node, colocated `*.test.ts`): domain transitions,
+  status/diff derivation, command parsing/errors, mission evaluation, persistence.
+  Written Red-first per WORKFLOW.
+- **Component** (Vitest `component` project, jsdom, Testing Library + user-event):
+  screen states, validation, keyboard paths, terminal `aria-live` output.
+- **E2E** (Playwright, I5): M01 happy path + reload-resume. Separate from the
+  `check` gate until stable.
+- **Gate:** `npm run check` after every increment. Coverage via V8 to find gaps,
+  not as a target.
+
+## 6. Repo layout after this plan
+
+```
+index.html  vite.config.ts  svelte.config.js  vitest.config.ts
+src/
+  main.ts  App.svelte
+  git/        # pure domain: types, repository, commit/status/diff/commands/seed
+  game/       # framework-free mission + persistence logic
+  ui/         # screens/ (S1–S5), tokens.css, app.css
+  components/ # shared widgets when reused
+tests/e2e/    # Playwright specs
+```
+
+## 7. Rulings applied (2026-12-20, final)
+
+1. This plan approved; increments I0–I6 as above.
+2. Routing: `svelte-spa-router@5.1.1` hash-based.
+3. Doc 05 wins content conflicts: heading `Pulse — Your Work, Connected.`;
+   flat seed tree. Designs are visual reference only.
+4. Minimal custom editor/terminal for M01; no CodeMirror/xterm yet.
+5. Desktop-first v1; mobile designs are reference for a later increment.
+6. Full-tree index semantics (see I1).
+7. localStorage-only guest profile; backend/auth remain open.
+8. "Staged" = pre-commit checkpoint evidence; final state clean.
+9. Dark theme first; `theme-colors.xlsx` tokens canonical (e.g. light bg
+   `#EEF0F6`); both token sets defined, dark shipped; fonts via `@fontsource`.
+   AMENDED 2026-12-20: light/dark toggle in TopNav (MVP); persistence under
+   `ui-preferences`, default dark, no `prefers-color-scheme`. S13 Settings
+   screen itself remains deferred. Text-entry borders use `--muted`
+   (measured `--border-strong` contrast 1.59:1 light / 2.90:1 dark vs
+   surface, below 3:1; all text pairs pass 4.5:1 in both themes).
+10. No XP in M01 debrief — evidence list only.
+11. S2 copy: "Explore any mission that's available."
+12. S5b: never render a commit chip when no commit exists; evidence derived
+    from actual repository state.
+13. `Commit.author`/`Commit.timestamp` injected; no `Date.now()`/randomness
+    in domain.
+14. D-11 (persistent career project + sandbox): decided for MVP via local
+    persistence; still "proposed" product-wide.
+15. `package.json` engines `>=26`.
+16. Status-sync stale docs only (WORKFLOW current phase, docs/07 status,
+    docs/12 §4). Doc 03 Stage C naming left for Phase 2.
+
+## 8. Explicitly out of scope here
+
+Backend/DB/auth/hosting, real Git execution, GitHub simulation (PRs/issues),
+sandbox S6, multiplayer, live AI dialogue (Maya is scripted), analytics,
+monetization, localization. Each arrives only with its phase ADR (docs/11).

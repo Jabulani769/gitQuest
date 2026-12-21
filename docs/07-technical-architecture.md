@@ -2,7 +2,7 @@
 
 ## Status
 
-Architecture direction only. Do not select frameworks, databases, hosting providers, or vendors without repository inspection and a separate technical decision.
+Architecture direction only. Do not select frameworks, databases, hosting providers, or vendors without repository inspection and a separate technical decision. (Foundation toolchain and UI framework have since been decided — see `docs/adr/0001-foundation-toolchain.md` and `docs/adr/0002-ui-framework-svelte.md`.)
 
 ## 1. Architectural goals
 

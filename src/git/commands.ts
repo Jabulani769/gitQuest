@@ -1,0 +1,231 @@
+import { createCommit, nextCommitId } from "./commit.ts";
+import { getHeadSnapshot, stageFile } from "./repository.ts";
+import { getStatus } from "./status.ts";
+import type { RepositoryState } from "./types.ts";
+
+export interface CommandResult {
+  readonly ok: boolean;
+  /** Human-readable output lines joined by \n. Empty on silent success (like real `git add`). */
+  readonly output: string;
+  /** New state on success; the unchanged input state on failure. */
+  readonly state: RepositoryState;
+}
+
+export interface ExecuteGitCommandOptions {
+  /** Injected commit metadata for `git commit`; deterministic fallbacks apply when omitted. */
+  readonly commitId?: string;
+  readonly author?: string;
+  readonly timestamp?: string;
+}
+
+const KNOWN_SUBCOMMANDS = ["status", "add", "commit"] as const;
+
+/** Split a command line on whitespace, honouring single and double quotes. */
+function tokenize(input: string): string[] {
+  const tokens: string[] = [];
+  let current = "";
+  let quote: string | null = null;
+  let escaped = false;
+  let hasCurrent = false;
+  for (const ch of input) {
+    if (escaped) {
+      current += ch;
+      escaped = false;
+      hasCurrent = true;
+      continue;
+    }
+    if (ch === "\\" && quote !== "'") {
+      escaped = true;
+      continue;
+    }
+    if (quote !== null) {
+      if (ch === quote) {
+        quote = null;
+      } else {
+        current += ch;
+      }
+      hasCurrent = true;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      hasCurrent = true;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (hasCurrent) {
+        tokens.push(current);
+        current = "";
+        hasCurrent = false;
+      }
+      continue;
+    }
+    current += ch;
+    hasCurrent = true;
+  }
+  if (escaped) {
+    current += "\\";
+  }
+  if (hasCurrent) {
+    tokens.push(current);
+  }
+  return tokens;
+}
+
+function editDistance(a: string, b: string): number {
+  const lengths: number[][] = Array.from({ length: a.length + 1 }, (_, i) =>
+    Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)),
+  );
+  for (let i = 1; i <= a.length; i++) {
+    const row = lengths[i];
+    if (!row) {
+      continue;
+    }
+    for (let j = 1; j <= b.length; j++) {
+      row[j] =
+        a.charAt(i - 1) === b.charAt(j - 1)
+          ? (lengths[i - 1]?.[j - 1] ?? 0)
+          : 1 + Math.min(lengths[i - 1]?.[j - 1] ?? 0, lengths[i - 1]?.[j] ?? 0, row[j - 1] ?? 0);
+    }
+  }
+  return lengths[a.length]?.[b.length] ?? 0;
+}
+
+function fail(state: RepositoryState, output: string): CommandResult {
+  return { ok: false, output, state };
+}
+
+/** Format `git status` output derived from the actual simulated state. */
+export function formatGitStatus(state: RepositoryState): string {
+  const status = getStatus(state);
+  const headLine =
+    status.branch !== null
+      ? state.commits.size === 0
+        ? `No commits yet on ${status.branch}`
+        : `On branch ${status.branch}`
+      : `HEAD detached at ${status.detachedCommitId ?? ""}`;
+
+  if (status.clean) {
+    const cleanLine =
+      state.commits.size === 0 ? "nothing to commit yet" : "nothing to commit, working tree clean";
+    return `${headLine}\n${cleanLine}`;
+  }
+
+  const headSnapshot = getHeadSnapshot(state);
+  const describe = (path: string, contents: string | undefined): string => {
+    if (headSnapshot.get(path) === undefined && contents !== undefined) {
+      return `new file: ${path}`;
+    }
+    if (contents === undefined) {
+      return `deleted: ${path}`;
+    }
+    return `modified: ${path}`;
+  };
+
+  const sections: string[] = [];
+  const staged = status.entries.filter((entry) => entry.staged);
+  if (staged.length > 0) {
+    const lines = staged.map((entry) => `  ${describe(entry.path, state.index.get(entry.path))}`);
+    sections.push(`Changes to be committed:\n${lines.join("\n")}`);
+  }
+  const unstaged = status.entries.filter((entry) => entry.modified && !entry.untracked);
+  if (unstaged.length > 0) {
+    const lines = unstaged.map(
+      (entry) => `  ${describe(entry.path, state.workingTree.get(entry.path))}`,
+    );
+    sections.push(`Changes not staged for commit:\n${lines.join("\n")}`);
+  }
+  const untracked = status.entries.filter((entry) => entry.untracked);
+  if (untracked.length > 0) {
+    const lines = untracked.map((entry) => `  ${entry.path}`);
+    sections.push(`Untracked files:\n${lines.join("\n")}`);
+  }
+  return [headLine, ...sections].join("\n");
+}
+
+/**
+ * Execute one allowlisted simulated Git command against the repository state.
+ * Supported: `git status`, `git add <path>` (or `git add .`),
+ * `git commit -m "<message>"`. Anything else fails honestly and leaves the
+ * state untouched. No input is ever passed to a host shell.
+ */
+export function executeGitCommand(
+  state: RepositoryState,
+  rawInput: string,
+  options: ExecuteGitCommandOptions = {},
+): CommandResult {
+  const tokens = tokenize(rawInput.trim());
+  if (tokens.length === 0) {
+    return fail(state, "Enter a command, or try 'git status'.");
+  }
+  if (tokens[0] !== "git") {
+    return fail(state, `${tokens[0]}: command not found. Try 'git status'.`);
+  }
+  const subcommand = tokens[1];
+  if (subcommand === undefined) {
+    return fail(state, "git: no command given. Try 'git status'.");
+  }
+  const args = tokens.slice(2);
+
+  if (subcommand === "status") {
+    if (args.length > 0) {
+      return fail(state, `git status: unsupported arguments '${args.join(" ")}'.`);
+    }
+    return { ok: true, output: formatGitStatus(state), state };
+  }
+
+  if (subcommand === "add") {
+    if (args.length !== 1) {
+      return fail(state, "Usage: git add <path>");
+    }
+    const target = args[0] ?? "";
+    try {
+      if (target === ".") {
+        let next = state;
+        for (const path of state.workingTree.keys()) {
+          next = stageFile(next, path);
+        }
+        return { ok: true, output: "", state: next };
+      }
+      return { ok: true, output: "", state: stageFile(state, target) };
+    } catch (error) {
+      return fail(state, error instanceof Error ? error.message : "git add failed.");
+    }
+  }
+
+  if (subcommand === "commit") {
+    const messageFlag = args.indexOf("-m");
+    if (messageFlag === -1 || args[messageFlag + 1] === undefined) {
+      return fail(state, 'Usage: git commit -m "<message>"');
+    }
+    const message = args[messageFlag + 1] ?? "";
+    const commitId = options.commitId ?? nextCommitId(state);
+    try {
+      const next = createCommit(state, message, {
+        id: commitId,
+        author: options.author ?? "Developer",
+        timestamp: options.timestamp ?? "2026-01-01T00:00:00.000Z",
+      });
+      return {
+        ok: true,
+        output: `[${next.head.type === "branch" ? next.head.name : "detached HEAD"} ${commitId.slice(0, 7)}] ${message.trim()}`,
+        state: next,
+      };
+    } catch (error) {
+      return fail(state, error instanceof Error ? error.message : "git commit failed.");
+    }
+  }
+
+  const suggestion = KNOWN_SUBCOMMANDS.map((known) => ({
+    known,
+    distance: editDistance(subcommand, known),
+  }))
+    .filter((candidate) => candidate.distance <= 2)
+    .sort((x, y) => x.distance - y.distance)[0]?.known;
+  return fail(
+    state,
+    suggestion !== undefined
+      ? `git: '${subcommand}' is not a git command. Did you mean '${suggestion}'?`
+      : `git: '${subcommand}' is not a git command. Try 'git status'.`,
+  );
+}

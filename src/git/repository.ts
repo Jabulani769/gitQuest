@@ -1,4 +1,4 @@
-import type { RepoPath, RepositoryState } from "./types.ts";
+import type { Commit, FileMap, RepoPath, RepositoryState } from "./types.ts";
 
 /** Create an empty repository with HEAD attached to `main`. */
 export function createRepository(): RepositoryState {
@@ -33,12 +33,35 @@ export function stageFile(state: RepositoryState, path: RepoPath): RepositorySta
   return { ...state, index };
 }
 
-/** Remove a path from the index, leaving the working tree untouched. */
+/** The commit HEAD currently points at, if any. */
+export function getHeadCommit(state: RepositoryState): Commit | undefined {
+  const commitId =
+    state.head.type === "branch" ? state.branches.get(state.head.name) : state.head.commitId;
+  return commitId === undefined ? undefined : state.commits.get(commitId);
+}
+
+/** Snapshot of the HEAD commit, or an empty map when the repository has no commits. */
+export function getHeadSnapshot(state: RepositoryState): FileMap {
+  return getHeadCommit(state)?.snapshot ?? new Map();
+}
+
+/**
+ * Unstage a path, leaving the working tree untouched.
+ *
+ * The index is a full staged tree (seeded from the initial snapshot), so
+ * unstaging a tracked file restores its HEAD version in the index; unstaging
+ * a newly added file removes it from the index entirely.
+ */
 export function unstageFile(state: RepositoryState, path: RepoPath): RepositoryState {
-  if (!state.index.has(path)) {
+  const headContents = getHeadSnapshot(state).get(path);
+  if (state.index.get(path) === headContents) {
     throw new Error(`Cannot unstage '${path}': file is not staged.`);
   }
   const index = new Map(state.index);
-  index.delete(path);
+  if (headContents === undefined) {
+    index.delete(path);
+  } else {
+    index.set(path, headContents);
+  }
   return { ...state, index };
 }

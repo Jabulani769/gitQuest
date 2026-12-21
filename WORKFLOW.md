@@ -70,5 +70,7 @@ Companion docs: [AGENTS.md](AGENTS.md) (rules), [README.md](README.md) (product 
 
 ## Current phase
 
-Phase 0 - Discovery and technical spike (docs/11): the simulated Git domain model comes first.
-No UI framework, backend, or database is chosen yet; see [docs/adr/0001-foundation-toolchain.md](docs/adr/0001-foundation-toolchain.md).
+Phase 1 - First playable vertical slice (docs/11), increments I0–I5 in [PLAN.md](PLAN.md):
+the simulated Git domain in `src/git/` comes first, then the Svelte 5 UI
+([docs/adr/0002-ui-framework-svelte.md](docs/adr/0002-ui-framework-svelte.md)).
+Backend, database, and auth remain open (docs/12 §4).

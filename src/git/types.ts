@@ -8,6 +8,10 @@ export interface Commit {
   readonly id: string;
   readonly parents: readonly string[];
   readonly message: string;
+  /** Commit author identity, injected by the caller (never generated in the domain). */
+  readonly author: string;
+  /** ISO-8601 timestamp, injected by the caller (never read from a clock in the domain). */
+  readonly timestamp: string;
   /** Snapshot of the repository files at the time of the commit. */
   readonly snapshot: FileMap;
 }
