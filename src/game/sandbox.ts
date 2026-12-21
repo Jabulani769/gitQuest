@@ -1,0 +1,280 @@
+import { createAndSwitchBranch, switchBranch } from "../git/branches.ts";
+import { createCommit } from "../git/commit.ts";
+import { getHeadCommit, stageFile, writeFile } from "../git/repository.ts";
+import { SEED_COMMIT_ID, seedPulseRepository } from "../git/seed.ts";
+import { getStatus } from "../git/status.ts";
+import type { RepositoryState } from "../git/types.ts";
+
+/**
+ * Disposable sandbox practice (docs/04 §4, docs/13 S6). A sandbox session owns
+ * its own repository state: nothing here reads or writes career progress, and
+ * sandbox commands never touch Mission 01 evidence. Sessions are in-memory by
+ * design (PLAN.md §9.4): a reload starts a fresh disposable workspace.
+ */
+
+export const SANDBOX_SEED_IDS = ["basics", "branches", "conflict"] as const;
+export type SandboxSeedId = (typeof SANDBOX_SEED_IDS)[number];
+
+export interface SandboxChallenge {
+  readonly id: string;
+  readonly title: string;
+  /** One short player-facing sentence. */
+  readonly goal: string;
+  readonly seedId: SandboxSeedId;
+  /** Layered hints (docs/03 §6): nudge, concept, command. */
+  readonly hints: readonly string[];
+}
+
+export const SANDBOX_CHALLENGES: readonly SandboxChallenge[] = [
+  {
+    id: "first-commit",
+    title: "Make a commit",
+    goal: "Edit a file, stage it, and commit it.",
+    seedId: "basics",
+    hints: [
+      "Open a file in the explorer and change one line.",
+      "Staging picks exactly what the next commit will contain.",
+      'Try: git add <file>, then git commit -m "Sandbox change"',
+    ],
+  },
+  {
+    id: "merge-branch",
+    title: "Merge a branch",
+    goal: "Merge feature into main without losing either change.",
+    seedId: "branches",
+    hints: [
+      "main and feature both moved: check the commit graph.",
+      "A merge combines two histories; a fast-forward is not possible here.",
+      "Try: git merge feature",
+    ],
+  },
+  {
+    id: "resolve-conflict",
+    title: "Resolve a conflict",
+    goal: "Merge feature, resolve the conflict, and commit the result.",
+    seedId: "conflict",
+    hints: [
+      "The merge stopped: status shows unmerged paths.",
+      "Edit the file to remove the markers, then stage it to mark it resolved.",
+      'Try: git merge feature, edit README.md, git add README.md, git commit -m "Resolve conflict"',
+    ],
+  },
+];
+
+export function getSandboxChallenge(challengeId: string): SandboxChallenge | undefined {
+  return SANDBOX_CHALLENGES.find((challenge) => challenge.id === challengeId);
+}
+
+function commitFile(
+  state: RepositoryState,
+  path: string,
+  contents: string,
+  id: string,
+  message: string,
+): RepositoryState {
+  return createCommit(stageFile(writeFile(state, path, contents), path), message, {
+    id,
+    author: "Maya",
+    timestamp: "2026-01-01T10:00:00.000Z",
+  });
+}
+
+/**
+ * Deterministic starting repositories. `branches` and `conflict` both have a
+ * moved main and feature so merging is a real three-way operation.
+ */
+export function seedSandboxRepository(seedId: SandboxSeedId): RepositoryState {
+  switch (seedId) {
+    case "basics":
+      return seedPulseRepository();
+    case "branches": {
+      let state = seedPulseRepository();
+      state = createAndSwitchBranch(state, "feature");
+      state = commitFile(state, "feature.txt", "Feature file\n", "f000001", "Add feature file");
+      state = switchBranch(state, "main");
+      return commitFile(state, "main.txt", "Main file\n", "m000001", "Add main file");
+    }
+    case "conflict": {
+      let state = seedPulseRepository();
+      state = createAndSwitchBranch(state, "feature");
+      state = commitFile(
+        state,
+        "README.md",
+        "# Pulse\n\nFeature notes.\n",
+        "f000001",
+        "Feature notes",
+      );
+      state = switchBranch(state, "main");
+      return commitFile(state, "README.md", "# Pulse\n\nMain notes.\n", "m000001", "Main notes");
+    }
+    default:
+      throw new Error(`Unknown sandbox seed '${String(seedId)}'.`);
+  }
+}
+
+export interface SandboxSession {
+  readonly seedId: SandboxSeedId;
+  readonly challengeId: string | null;
+  readonly repository: RepositoryState;
+  readonly completed: readonly string[];
+  /** How many hint layers are visible for the active challenge. */
+  readonly hintsRevealed: number;
+}
+
+export interface SandboxSessionOptions {
+  readonly seedId?: SandboxSeedId;
+  readonly challengeId?: string | null;
+}
+
+export function createSandboxSession(options: SandboxSessionOptions = {}): SandboxSession {
+  const challenge =
+    options.challengeId === undefined || options.challengeId === null
+      ? undefined
+      : getSandboxChallenge(options.challengeId);
+  if (
+    options.challengeId !== undefined &&
+    options.challengeId !== null &&
+    challenge === undefined
+  ) {
+    throw new Error(`Unknown sandbox challenge '${options.challengeId}'.`);
+  }
+  const seedId = challenge?.seedId ?? options.seedId ?? "basics";
+  return {
+    seedId,
+    challengeId: challenge?.id ?? null,
+    repository: seedSandboxRepository(seedId),
+    completed: [],
+    hintsRevealed: 0,
+  };
+}
+
+/** Reseed the current scenario, keeping the challenge and completed list. */
+export function resetSandbox(session: SandboxSession): SandboxSession {
+  return {
+    ...session,
+    repository: seedSandboxRepository(session.seedId),
+    hintsRevealed: 0,
+  };
+}
+
+/** Switch to a challenge's scenario, keeping the completed list. */
+export function startSandboxChallenge(
+  session: SandboxSession,
+  challengeId: string,
+): SandboxSession {
+  const challenge = getSandboxChallenge(challengeId);
+  if (challenge === undefined) {
+    throw new Error(`Unknown sandbox challenge '${challengeId}'.`);
+  }
+  return {
+    seedId: challenge.seedId,
+    challengeId: challenge.id,
+    repository: seedSandboxRepository(challenge.seedId),
+    completed: session.completed,
+    hintsRevealed: 0,
+  };
+}
+
+/** Reveal the next hint layer; stops at the last one. */
+export function revealSandboxHint(session: SandboxSession): SandboxSession {
+  const challenge =
+    session.challengeId === null ? undefined : getSandboxChallenge(session.challengeId);
+  if (challenge === undefined || session.hintsRevealed >= challenge.hints.length) {
+    return session;
+  }
+  return { ...session, hintsRevealed: session.hintsRevealed + 1 };
+}
+
+export interface SandboxCheck {
+  readonly id: string;
+  readonly label: string;
+  readonly passed: boolean;
+}
+
+export interface SandboxChallengeEvaluation {
+  readonly challengeId: string;
+  readonly complete: boolean;
+  readonly checks: readonly SandboxCheck[];
+}
+
+/**
+ * Evaluate the active challenge purely from repository state - never from the
+ * player's command history, so a state reached another way still counts.
+ */
+export function evaluateSandboxChallenge(
+  session: SandboxSession,
+): SandboxChallengeEvaluation | null {
+  if (session.challengeId === null) {
+    return null;
+  }
+  const state = session.repository;
+  const head = getHeadCommit(state);
+  const clean = getStatus(state).clean;
+  let checks: SandboxCheck[];
+  switch (session.challengeId) {
+    case "first-commit":
+      checks = [
+        {
+          id: "commit",
+          label: "Created a commit",
+          passed: head !== undefined && head.id !== SEED_COMMIT_ID,
+        },
+        { id: "clean", label: "Working tree is clean", passed: clean },
+      ];
+      break;
+    case "merge-branch":
+      checks = [
+        {
+          id: "merged",
+          label: "Created a merge commit",
+          passed: (head?.parents.length ?? 0) >= 2,
+        },
+        {
+          id: "both-changes",
+          label: "Kept both branch changes",
+          passed:
+            head?.snapshot.has("feature.txt") === true && head.snapshot.has("main.txt") === true,
+        },
+        { id: "clean", label: "Working tree is clean", passed: clean },
+      ];
+      break;
+    case "resolve-conflict":
+      checks = [
+        {
+          id: "merged",
+          label: "Committed the merge",
+          passed: (head?.parents.length ?? 0) >= 2,
+        },
+        {
+          id: "no-markers",
+          label: "Removed the conflict markers",
+          passed:
+            !(state.workingTree.get("README.md") ?? "").includes("<<<<<<<") &&
+            !(state.workingTree.get("README.md") ?? "").includes(">>>>>>>"),
+        },
+        { id: "clean", label: "Working tree is clean", passed: clean },
+      ];
+      break;
+    default:
+      return null;
+  }
+  return {
+    challengeId: session.challengeId,
+    complete: checks.every((check) => check.passed),
+    checks,
+  };
+}
+
+/** Add the active challenge to the completed list once its checks all pass. */
+export function recordChallengeCompletion(session: SandboxSession): SandboxSession {
+  const evaluation = evaluateSandboxChallenge(session);
+  if (
+    evaluation === null ||
+    !evaluation.complete ||
+    session.challengeId === null ||
+    session.completed.includes(session.challengeId)
+  ) {
+    return session;
+  }
+  return { ...session, completed: [...session.completed, session.challengeId] };
+}
