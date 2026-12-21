@@ -1,13 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { createProfile } from "./helpers.ts";
 
 const TARGET_HEADING = "Pulse — Your Work, Connected.";
-
-async function createProfile(page: import("@playwright/test").Page) {
-  await page.goto("/#/");
-  await page.getByLabel(/display name/i).fill("Ada");
-  await page.getByRole("button", { name: /start your first day/i }).click();
-  await expect(page.getByRole("link", { name: "Start mission" })).toBeVisible();
-}
 
 test("new player completes Mission 01 end to end and survives reload", async ({ page }) => {
   await createProfile(page);

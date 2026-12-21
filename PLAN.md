@@ -222,7 +222,7 @@ Status: in progress. Baseline: Phase 1 complete and checkpointed (`540f128`).
 | P2-3 | Sandbox: disposable seeded repositories, reset, optional challenges, zero effect on career state | ✅ | `src/game/sandbox.test.ts` (20 tests: deterministic seeds, reset, challenge switching, 3-layer hints, state-derived evaluation, completion); gate 229 passed; commit `feat(game): add disposable sandbox sessions and challenges` |
 | P2-4 | Evidence framework: generalised mission evaluation + Understanding/Application/Transfer skill evidence, persisted | ✅ | `src/game/evidence.test.ts` (dedupe/sort, rule collection, M01 mapping incl. typed-status transfer, sandbox mapping); persistence round-trip + legacy default in `src/game/persistence.test.ts`; gate 241 passed; commit `feat(game): add skill evidence framework and persist it` |
 | P2-5 | S6 Sandbox screen: terminal-first workspace, repo graph, challenge list, layered hints, reset confirmation | ✅ | `src/ui/screens/Sandbox.svelte` + 9 component tests in `Sandbox.test.ts`; `#/sandbox` route in App; TopNav link (HQ test updated); gate 250 passed; commit `feat(ui): add the S6 sandbox screen` |
-| P2-6 | Tests: S6 component tests; e2e sandbox happy path, conflict resolution, reset | ⏳ | — |
+| P2-6 | Tests: S6 component tests; e2e sandbox happy path, conflict resolution, reset | ✅ | 9 S6 component tests; `tests/e2e/sandbox.spec.ts` 3/3 (happy path + career isolation, conflict resolution, reset confirmation); full e2e 6/6; gate 250 passed; commit `test(e2e): cover the sandbox happy path, conflict and reset` |
 | P2-7 | Phase exit review: re-read docs/11 criteria, status-sync docs, completion report | ⏳ | — |
 
 Amendments/assumptions recorded during Phase 2 are appended to §9.4 as they are

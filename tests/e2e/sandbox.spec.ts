@@ -1,0 +1,78 @@
+import { expect, test } from "@playwright/test";
+import { createProfile, openSandbox, runCommand } from "./helpers.ts";
+
+test("sandbox happy path: edit, stage, commit, and complete a challenge", async ({ page }) => {
+  await createProfile(page);
+  await openSandbox(page);
+
+  await page.getByRole("button", { name: /Make a commit/ }).click();
+  await expect(page.getByText("Challenge complete.")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "README.md" }).click();
+  await page.getByLabel(/file contents/i).fill("# Pulse\n\nSandbox edit.\n");
+  await page.getByRole("button", { name: "Save file" }).click();
+
+  await runCommand(page, "git status");
+  await expect(page.getByRole("log")).toContainText("modified: README.md");
+
+  await runCommand(page, "git add README.md");
+  await runCommand(page, 'git commit -m "Sandbox edit"');
+
+  await expect(page.getByText("Challenge complete.")).toBeVisible();
+  await expect(page.getByRole("log")).toContainText("[main");
+
+  // The sandbox never advances the career mission.
+  await page.getByRole("link", { name: "Northstar Labs headquarters" }).click();
+  await expect(page.getByText("Not started")).toBeVisible();
+});
+
+test("sandbox conflict resolution: a merge mistake is recoverable", async ({ page }) => {
+  await createProfile(page);
+  await openSandbox(page);
+  await page.getByRole("button", { name: /Resolve a conflict/ }).click();
+
+  await runCommand(page, "git merge feature");
+  await expect(page.getByRole("log")).toContainText("CONFLICT");
+  await expect(page.locator(".merge-banner")).toContainText("Merging feature");
+
+  await runCommand(page, "git status");
+  await expect(page.getByRole("log")).toContainText("You have unmerged paths.");
+
+  // Resolve: edit the marker file, stage it, conclude the merge.
+  await page.getByRole("button", { name: "README.md" }).click();
+  await page.getByLabel(/file contents/i).fill("# Pulse\n\nResolved notes.\n");
+  await page.getByRole("button", { name: "Save file" }).click();
+
+  await runCommand(page, "git add README.md");
+  await runCommand(page, "git status");
+  await expect(page.getByRole("log")).toContainText("All conflicts fixed");
+
+  await runCommand(page, 'git commit -m "Resolve conflict"');
+  await expect(page.getByText("Challenge complete.")).toBeVisible();
+});
+
+test("sandbox reset discards work only after confirmation", async ({ page }) => {
+  await createProfile(page);
+  await openSandbox(page);
+  await page.getByRole("button", { name: /Make a commit/ }).click();
+
+  await page.getByRole("button", { name: "README.md" }).click();
+  await page.getByLabel(/file contents/i).fill("# Temporary\n");
+  await page.getByRole("button", { name: "Save file" }).click();
+  await runCommand(page, "git add README.md");
+  await runCommand(page, 'git commit -m "Temporary work"');
+  await expect(page.getByText("Temporary work").first()).toBeVisible();
+
+  // Cancel keeps everything.
+  await page.getByRole("button", { name: "Reset sandbox" }).click();
+  await expect(page.getByRole("alertdialog", { name: "Confirm sandbox reset" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("Temporary work").first()).toBeVisible();
+
+  // Confirming clears terminal and reseeds the repository.
+  await page.getByRole("button", { name: "Reset sandbox" }).click();
+  await page.getByRole("button", { name: "Yes, reset" }).click();
+  await expect(page.getByRole("log")).not.toContainText("Temporary work");
+  await expect(page.getByText("Temporary work")).toHaveCount(0);
+  await expect(page.getByRole("log")).not.toContainText("$ git commit");
+});
