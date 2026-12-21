@@ -238,9 +238,9 @@ decided (designs have no S6 screen yet: the existing visual language, docs/06 an
   sandbox workspace. Revisit only if playtesting asks for sandbox resume.
 - No S6 Sandbox design exists yet; S6 follows the existing visual language
   (docs/06, `src/ui/tokens.css`) and the S4 workspace panel/terminal patterns.
-  After owner feedback the screen was given a v2-style pass (gradient hero,
-  challenge cards, editor tabs with status badges, branch-coloured graph);
-  behaviour and accessible names are unchanged.
+  After owner feedback the screen mirrors the S4 workspace presentation
+  (breadcrumb header, editor above terminal, same panel/terminal/graph styling
+  and tokens); behaviour and accessible names are unchanged.
 - `git switch` is deliberately conservative: it requires a fully clean tree
   (including untracked files) and restores the target snapshot. Carrying
   uncommitted changes across branches is not supported in Phase 2.

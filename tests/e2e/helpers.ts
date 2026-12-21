@@ -11,7 +11,7 @@ export async function createProfile(page: Page) {
 /** Open the S6 sandbox from the primary navigation. */
 export async function openSandbox(page: Page) {
   await page.getByRole("link", { name: "Sandbox" }).click();
-  await expect(page.getByRole("heading", { name: "Practice Git safely" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Sandbox\b/ })).toBeVisible();
 }
 
 /** Type one command into the sandbox terminal and run it. */
