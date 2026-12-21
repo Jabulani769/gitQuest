@@ -24,6 +24,7 @@ function repo(options: {
     head: options.head ?? { type: "branch", name: "main" },
     workingTree: new Map(),
     index: new Map(),
+    merge: null,
   };
 }
 

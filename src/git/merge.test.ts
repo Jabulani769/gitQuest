@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createCommit } from "./commit.ts";
-import { findMergeBase, mergeBranch, mergeFileContents } from "./merge.ts";
+import { abortMerge, findMergeBase, mergeBranch, mergeFileContents } from "./merge.ts";
 import { createRepository, stageFile, writeFile } from "./repository.ts";
 import { SEED_COMMIT_ID, seedPulseRepository } from "./seed.ts";
 import { getStatus } from "./status.ts";
@@ -217,19 +217,142 @@ describe("mergeBranch: clean three-way", () => {
   });
 });
 
-describe("mergeBranch: failures leave state untouched", () => {
-  it("fails honestly on conflicting edits", () => {
-    let state = seedPulseRepository();
-    state = { ...state, branches: new Map(state.branches).set("feature", SEED_COMMIT_ID) };
-    state = atBranch(state, "feature");
-    state = commitOn(state, "README.md", "# Feature\n", "f000001");
-    state = atBranch(state, "main");
-    state = commitOn(state, "README.md", "# Main\n", "m000001");
+function conflictingRepository(): RepositoryState {
+  let state = seedPulseRepository();
+  state = { ...state, branches: new Map(state.branches).set("feature", SEED_COMMIT_ID) };
+  state = atBranch(state, "feature");
+  state = commitOn(state, "README.md", "# Feature\n", "f000001");
+  state = atBranch(state, "main");
+  return commitOn(state, "README.md", "# Main\n", "m000001");
+}
 
-    expect(() => mergeBranch(state, "feature", OPTIONS)).toThrow(/conflict/i);
-    expect(state.branches.get("main")).toBe("m000001");
+describe("mergeBranch: conflicts", () => {
+  it("leaves a conflict state with markers instead of committing", () => {
+    const state = conflictingRepository();
+
+    const outcome = mergeBranch(state, "feature", OPTIONS);
+
+    expect(outcome.kind).toBe("conflict");
+    expect(outcome.state.merge).toEqual({
+      source: "feature",
+      sourceCommitId: "f000001",
+      baseCommitId: SEED_COMMIT_ID,
+      conflicts: ["README.md"],
+    });
+    expect(outcome.state.workingTree.get("README.md")).toContain("<<<<<<< HEAD");
+    expect(outcome.state.workingTree.get("README.md")).toContain("=======");
+    expect(outcome.state.workingTree.get("README.md")).toContain(">>>>>>> feature");
+    // No merge commit yet, and the branch pointer has not moved.
+    expect(outcome.state.branches.get("main")).toBe("m000001");
+    expect(outcome.state.commits.size).toBe(state.commits.size);
+    expect(getStatus(outcome.state).unmerged).toEqual(["README.md"]);
   });
 
+  it("keeps clean files staged while conflicted paths stay unmerged", () => {
+    let state = conflictingRepository();
+    state = atBranch(state, "feature");
+    state = commitOn(state, "app.js", 'console.log("feature");\n', "f000002");
+    state = atBranch(state, "main");
+
+    const outcome = mergeBranch(state, "feature", OPTIONS);
+
+    expect(outcome.kind).toBe("conflict");
+    expect(outcome.state.index.get("app.js")).toContain("feature");
+    expect(outcome.state.index.get("README.md")).toBe(state.index.get("README.md"));
+  });
+
+  it("refuses to start another merge while one is in progress", () => {
+    const conflicted = mergeBranch(conflictingRepository(), "feature", OPTIONS).state;
+
+    expect(() => mergeBranch(conflicted, "feature", OPTIONS)).toThrow(
+      /merge is already in progress/i,
+    );
+  });
+
+  it("refuses to commit while conflicts remain", () => {
+    const conflicted = mergeBranch(conflictingRepository(), "feature", OPTIONS).state;
+
+    expect(() =>
+      createCommit(conflicted, "Merge", {
+        id: "merge01",
+        author: "Ada",
+        timestamp: "2026-01-03T10:00:00.000Z",
+      }),
+    ).toThrow(/unresolved conflict/i);
+  });
+});
+
+describe("merge conflict resolution and abort", () => {
+  function resolved(): RepositoryState {
+    const conflicted = mergeBranch(conflictingRepository(), "feature", OPTIONS).state;
+    return stageFile(writeFile(conflicted, "README.md", "# Resolved\n"), "README.md");
+  }
+
+  it("staging a conflicted path marks it resolved", () => {
+    const state = resolved();
+
+    expect(state.merge?.conflicts).toEqual([]);
+    expect(getStatus(state).unmerged).toEqual([]);
+  });
+
+  it("commits the resolution as a two-parent merge commit and clears merge state", () => {
+    const committed = createCommit(resolved(), "Resolve merge conflict", {
+      id: "merge01",
+      author: "Ada",
+      timestamp: "2026-01-03T10:00:00.000Z",
+    });
+
+    expect(committed.merge).toBeNull();
+    expect(committed.commits.get("merge01")?.parents).toEqual(["m000001", "f000001"]);
+    expect(committed.commits.get("merge01")?.snapshot.get("README.md")).toBe("# Resolved\n");
+    expect(committed.branches.get("main")).toBe("merge01");
+    expect(getStatus(committed).clean).toBe(true);
+  });
+
+  it("allows concluding a merge whose resolution matches HEAD", () => {
+    const conflicted = mergeBranch(conflictingRepository(), "feature", OPTIONS).state;
+    const resolvedToHead = stageFile(
+      writeFile(
+        conflicted,
+        "README.md",
+        conflicted.commits.get("m000001")?.snapshot.get("README.md") ?? "",
+      ),
+      "README.md",
+    );
+
+    const committed = createCommit(resolvedToHead, "Keep main version", {
+      id: "merge01",
+      author: "Ada",
+      timestamp: "2026-01-03T10:00:00.000Z",
+    });
+    expect(committed.commits.get("merge01")?.parents).toEqual(["m000001", "f000001"]);
+  });
+
+  it("aborts back to a clean HEAD state", () => {
+    const conflicted = mergeBranch(conflictingRepository(), "feature", OPTIONS).state;
+
+    const aborted = abortMerge(conflicted);
+
+    expect(aborted.merge).toBeNull();
+    expect(aborted.workingTree.get("README.md")).toBe("# Main\n");
+    expect(aborted.index.get("README.md")).toBe("# Main\n");
+    expect(getStatus(aborted).clean).toBe(true);
+  });
+
+  it("can retry the merge after aborting", () => {
+    const conflicted = mergeBranch(conflictingRepository(), "feature", OPTIONS).state;
+    const retried = mergeBranch(abortMerge(conflicted), "feature", OPTIONS);
+
+    expect(retried.kind).toBe("conflict");
+    expect(retried.state.merge?.conflicts).toEqual(["README.md"]);
+  });
+
+  it("rejects abort when no merge is in progress", () => {
+    expect(() => abortMerge(seedPulseRepository())).toThrow(/no merge/i);
+  });
+});
+
+describe("mergeBranch: failures leave state untouched", () => {
   it("refuses to merge with uncommitted changes", () => {
     const state = writeFile(divergedRepository(), "app.js", "dirty");
 

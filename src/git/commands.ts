@@ -2,7 +2,7 @@ import { createAndSwitchBranch, createBranch, formatBranchList, switchBranch } f
 import { createCommit, nextCommitId } from "./commit.ts";
 import { getDiffOutput } from "./diff.ts";
 import { formatGitLog } from "./log.ts";
-import { mergeBranch } from "./merge.ts";
+import { abortMerge, mergeBranch } from "./merge.ts";
 import { getHeadSnapshot, stageFile } from "./repository.ts";
 import { getStatus } from "./status.ts";
 import type { RepositoryState } from "./types.ts";
@@ -11,7 +11,10 @@ export interface CommandResult {
   readonly ok: boolean;
   /** Human-readable output lines joined by \n. Empty on silent success (like real `git add`). */
   readonly output: string;
-  /** New state on success; the unchanged input state on failure. */
+  /**
+   * New state on success, and after a merge conflict (a normal recoverable
+   * state, reported in `output`); the unchanged input state on failure.
+   */
   readonly state: RepositoryState;
 }
 
@@ -123,6 +126,26 @@ export function formatGitStatus(state: RepositoryState): string {
         : `On branch ${status.branch}`
       : `HEAD detached at ${status.detachedCommitId ?? ""}`;
 
+  const mergeLines: string[] = [];
+  if (state.merge !== null) {
+    if (status.unmerged.length > 0) {
+      mergeLines.push(
+        "You have unmerged paths.",
+        '  (fix conflicts and run "git commit")',
+        '  (use "git merge --abort" to abort the merge)',
+        "",
+        "Unmerged paths:",
+        '  (use "git add <file>..." to mark resolution)',
+        ...status.unmerged.map((path) => `  both modified:   ${path}`),
+      );
+    } else {
+      mergeLines.push(
+        "All conflicts fixed but you are still merging.",
+        '  (use "git commit" to conclude the merge)',
+      );
+    }
+  }
+
   if (status.clean) {
     const cleanLine =
       state.commits.size === 0 ? "nothing to commit yet" : "nothing to commit, working tree clean";
@@ -158,7 +181,7 @@ export function formatGitStatus(state: RepositoryState): string {
     const lines = untracked.map((entry) => `  ${entry.path}`);
     sections.push(`Untracked files:\n${lines.join("\n")}`);
   }
-  return [headLine, ...sections].join("\n");
+  return [headLine, ...mergeLines, ...sections].join("\n");
 }
 
 /**
@@ -347,7 +370,14 @@ export function executeGitCommand(
   if (subcommand === "merge") {
     const branch = args[0];
     if (args.length !== 1 || branch === undefined) {
-      return fail(state, "Usage: git merge <branch>");
+      return fail(state, "Usage: git merge <branch> | git merge --abort");
+    }
+    if (branch === "--abort") {
+      try {
+        return { ok: true, output: "Merge aborted.", state: abortMerge(state) };
+      } catch (error) {
+        return fail(state, errorMessage(error, "git merge --abort failed."));
+      }
     }
     try {
       const outcome = mergeBranch(state, branch, {
@@ -355,6 +385,17 @@ export function executeGitCommand(
         author: options.author ?? "Developer",
         timestamp: options.timestamp ?? "2026-01-01T00:00:00.000Z",
       });
+      if (outcome.kind === "conflict") {
+        const conflicts = outcome.state.merge?.conflicts ?? [];
+        return {
+          ok: true,
+          output: [
+            ...conflicts.map((path) => `CONFLICT (content): Merge conflict in ${path}`),
+            "Automatic merge failed; fix conflicts and then commit the result.",
+          ].join("\n"),
+          state: outcome.state,
+        };
+      }
       const output =
         outcome.kind === "up-to-date"
           ? "Already up to date."

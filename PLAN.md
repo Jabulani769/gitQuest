@@ -218,7 +218,7 @@ Status: in progress. Baseline: Phase 1 complete and checkpointed (`540f128`).
 | Increment | Scope | Status | Evidence |
 |---|---|---|---|
 | P2-1 | Domain commands: `diff`, `log`, `branch`, `switch` (+ `checkout` subset), `merge` (fast-forward + clean three-way); honest errors for unsupported flags | ✅ | `src/git/{diff,log,branches,merge,commands}.test.ts`; 127 git domain tests; gate 195 passed; commit `feat(git): add diff, log, branch, switch, checkout and merge commands` |
-| P2-2 | Conflict model: merge state, conflict entries, conflict-aware `status`, resolve (edit + add + commit), abort/retry | ⏳ | — |
+| P2-2 | Conflict model: merge state, conflict entries, conflict-aware `status`, resolve (edit + add + commit), abort/retry | ✅ | Conflict/abort/resolve tests in `src/git/{merge,commands,status}.test.ts` + persistence round-trip; gate 209 passed; commit `feat(git): model merge conflicts with resolve, abort and status` |
 | P2-3 | Sandbox: disposable seeded repositories, reset, optional challenges, zero effect on career state | ⏳ | — |
 | P2-4 | Evidence framework: generalised mission evaluation + Understanding/Application/Transfer skill evidence, persisted | ⏳ | — |
 | P2-5 | S6 Sandbox screen: terminal-first workspace, repo graph, challenge list, layered hints, reset confirmation | ⏳ | — |

@@ -55,4 +55,38 @@ describe("getStatus", () => {
       { path: "notes.txt", staged: true, modified: false, untracked: false },
     ]);
   });
+
+  it("reports unmerged paths separately and never as normal entries", () => {
+    const seeded = seedPulseRepository();
+    const withMerge = {
+      ...seeded,
+      merge: {
+        source: "feature",
+        sourceCommitId: "f000001",
+        baseCommitId: "a1b2c3d",
+        conflicts: ["README.md"],
+      },
+    };
+
+    const status = getStatus(withMerge);
+    expect(status.unmerged).toEqual(["README.md"]);
+    expect(status.entries).toEqual([]);
+    expect(status.clean).toBe(false);
+  });
+
+  it("is not clean while a merge is in progress even without conflicts", () => {
+    const seeded = seedPulseRepository();
+    const withMerge = {
+      ...seeded,
+      merge: {
+        source: "feature",
+        sourceCommitId: "f000001",
+        baseCommitId: "a1b2c3d",
+        conflicts: [],
+      },
+    };
+
+    expect(getStatus(withMerge).clean).toBe(false);
+    expect(getStatus(seeded).clean).toBe(true);
+  });
 });

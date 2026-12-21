@@ -243,7 +243,7 @@ describe("executeGitCommand: git merge", () => {
     expect(getStatus(merged.state).clean).toBe(true);
   });
 
-  it("reports a conflict honestly and leaves state unchanged", () => {
+  function conflictingBranches(): ReturnType<typeof executeGitCommand>["state"] {
     let state = executeGitCommand(seedPulseRepository(), "git branch feature").state;
     state = executeGitCommand(state, "git switch feature").state;
     state = writeFile(state, "README.md", "# Feature\n");
@@ -255,15 +255,48 @@ describe("executeGitCommand: git merge", () => {
     state = executeGitCommand(state, "git switch main").state;
     state = writeFile(state, "README.md", "# Main\n");
     state = executeGitCommand(state, "git add README.md").state;
-    state = executeGitCommand(state, 'git commit -m "Main"', {
+    return executeGitCommand(state, 'git commit -m "Main"', {
       ...COMMIT_OPTIONS,
       commitId: "m000001",
     }).state;
+  }
 
-    const merged = executeGitCommand(state, "git merge feature");
-    expect(merged.ok).toBe(false);
-    expect(merged.output).toContain("conflict");
-    expect(merged.state).toBe(state);
+  it("enters a conflict state, then resolves it through add + commit", () => {
+    const merged = executeGitCommand(conflictingBranches(), "git merge feature");
+    expect(merged.ok).toBe(true);
+    expect(merged.output).toContain("CONFLICT (content): Merge conflict in README.md");
+    expect(merged.state.merge?.conflicts).toEqual(["README.md"]);
+
+    const status = executeGitCommand(merged.state, "git status");
+    expect(status.output).toContain("You have unmerged paths.");
+    expect(status.output).toContain("both modified:   README.md");
+
+    const edited = writeFile(merged.state, "README.md", "# Resolved\n");
+    const added = executeGitCommand(edited, "git add README.md");
+    expect(added.ok).toBe(true);
+    expect(added.state.merge?.conflicts).toEqual([]);
+    expect(executeGitCommand(added.state, "git status").output).toContain("All conflicts fixed");
+
+    const committed = executeGitCommand(added.state, 'git commit -m "Merge feature"', {
+      ...COMMIT_OPTIONS,
+      commitId: "merge01",
+    });
+    expect(committed.ok).toBe(true);
+    expect(committed.state.merge).toBeNull();
+    expect(committed.state.commits.get("merge01")?.parents).toEqual(["m000001", "f000001"]);
+    expect(getStatus(committed.state).clean).toBe(true);
+  });
+
+  it("aborts a conflicted merge back to a clean tree", () => {
+    const merged = executeGitCommand(conflictingBranches(), "git merge feature");
+    const aborted = executeGitCommand(merged.state, "git merge --abort");
+
+    expect(aborted.ok).toBe(true);
+    expect(aborted.state.merge).toBeNull();
+    expect(getStatus(aborted.state).clean).toBe(true);
+    expect(executeGitCommand(aborted.state, "git status").output).toContain(
+      "nothing to commit, working tree clean",
+    );
   });
 
   it("rejects an unknown branch and missing arguments", () => {

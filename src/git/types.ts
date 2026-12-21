@@ -21,6 +21,20 @@ export type Head =
   | { readonly type: "branch"; readonly name: string }
   | { readonly type: "detached"; readonly commitId: string };
 
+/**
+ * An in-progress merge. Present until the player commits the merge or aborts.
+ * Conflicted paths are listed until they are resolved by staging them.
+ */
+export interface MergeState {
+  /** What was merged in: a branch name, or a commit id for a detached source. */
+  readonly source: string;
+  readonly sourceCommitId: string;
+  /** Common ancestor used for the three-way merge. */
+  readonly baseCommitId: string;
+  /** Paths with unresolved conflicts, sorted. */
+  readonly conflicts: readonly RepoPath[];
+}
+
 export interface RepositoryState {
   /** Every commit by id, including unreachable ones (needed for reflog-style recovery). */
   readonly commits: ReadonlyMap<string, Commit>;
@@ -31,4 +45,6 @@ export interface RepositoryState {
   readonly workingTree: FileMap;
   /** Staged contents (the index). */
   readonly index: FileMap;
+  /** In-progress merge, or null when no merge is active. */
+  readonly merge: MergeState | null;
 }

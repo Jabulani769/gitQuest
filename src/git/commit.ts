@@ -51,6 +51,11 @@ export function createCommit(
   if (state.commits.has(options.id)) {
     throw new Error(`Cannot commit: commit id '${options.id}' already exists.`);
   }
+  if (state.merge !== null && state.merge.conflicts.length > 0) {
+    throw new Error(
+      "Cannot commit: unresolved conflicts remain. Resolve them and stage the files first.",
+    );
+  }
 
   const headCommit = getHeadCommit(state);
   const headSnapshot = headCommit?.snapshot ?? new Map();
@@ -58,24 +63,33 @@ export function createCommit(
   const hasStagedChanges = [...paths].some(
     (path) => state.index.get(path) !== headSnapshot.get(path),
   );
-  if (!hasStagedChanges && options.allowEmpty !== true) {
+  // Concluding a merge is allowed even when the resolved tree matches HEAD.
+  const allowEmpty = options.allowEmpty === true || state.merge !== null;
+  if (!hasStagedChanges && !allowEmpty) {
     throw new Error("Cannot commit: nothing staged. Stage a change first.");
   }
 
+  const defaultParents =
+    state.merge !== null && headCommit !== undefined
+      ? [headCommit.id, state.merge.sourceCommitId]
+      : headCommit
+        ? [headCommit.id]
+        : [];
   const commits = new Map(state.commits);
   commits.set(options.id, {
     id: options.id,
-    parents: options.parents ?? (headCommit ? [headCommit.id] : []),
+    parents: options.parents ?? defaultParents,
     message: trimmed,
     author: options.author,
     timestamp: options.timestamp,
     snapshot: new Map(state.index),
   });
 
+  const base = { ...state, commits, merge: null };
   if (state.head.type === "branch") {
     const branches = new Map(state.branches);
     branches.set(state.head.name, options.id);
-    return { ...state, commits, branches };
+    return { ...base, branches };
   }
-  return { ...state, commits, head: { type: "detached", commitId: options.id } };
+  return { ...base, head: { type: "detached", commitId: options.id } };
 }

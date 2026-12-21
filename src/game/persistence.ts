@@ -1,4 +1,4 @@
-import type { Commit, FileMap, RepositoryState } from "../git/types.ts";
+import type { Commit, FileMap, MergeState, RepositoryState } from "../git/types.ts";
 import type { Mission01Evidence } from "./mission01.ts";
 import { createEmptyEvidence } from "./mission01.ts";
 
@@ -27,6 +27,8 @@ interface SerializedRepository {
   readonly head: RepositoryState["head"];
   readonly workingTree: SerializedPairs;
   readonly index: SerializedPairs;
+  /** Absent in saves written before merge support existed. */
+  readonly merge: MergeState | null;
 }
 
 export interface LoadedAppState {
@@ -62,6 +64,7 @@ export function serializeAppState(
     head: repository.head,
     workingTree: toPairs(repository.workingTree),
     index: toPairs(repository.index),
+    merge: repository.merge,
   };
   return JSON.stringify({
     version: SAVE_VERSION,
@@ -103,6 +106,25 @@ function requireBool(value: unknown, field: string): boolean {
     throw corrupted(`'${field}' must be a boolean`);
   }
   return value;
+}
+
+function requireMergeState(value: unknown): MergeState | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (!isRecord(value)) {
+    throw corrupted("'repository.merge' must be an object or null");
+  }
+  const rawConflicts = value.conflicts;
+  if (!Array.isArray(rawConflicts)) {
+    throw corrupted("'repository.merge.conflicts' must be an array");
+  }
+  return {
+    source: requireString(value.source, "merge.source"),
+    sourceCommitId: requireString(value.sourceCommitId, "merge.sourceCommitId"),
+    baseCommitId: requireString(value.baseCommitId, "merge.baseCommitId"),
+    conflicts: rawConflicts.map((path) => requireString(path, "merge.conflicts")),
+  };
 }
 
 /** Parse and validate a saved game. Throws a descriptive Error on corrupt data. */
@@ -181,6 +203,7 @@ export function deserializeAppState(json: string): LoadedAppState {
     head,
     workingTree: toMap(requirePairs(rawRepository.workingTree, "repository.workingTree")),
     index: toMap(requirePairs(rawRepository.index, "repository.index")),
+    merge: requireMergeState(rawRepository.merge),
   };
 
   const empty = createEmptyEvidence();

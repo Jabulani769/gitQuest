@@ -11,11 +11,14 @@ export interface MergeOptions {
   readonly timestamp: string;
 }
 
-export type MergeKind = "up-to-date" | "fast-forward" | "merge";
+export type MergeKind = "up-to-date" | "fast-forward" | "merge" | "conflict";
 
 export interface MergeOutcome {
   readonly kind: MergeKind;
-  /** New repository state; the input state itself for "up-to-date". */
+  /**
+   * New repository state; the input state itself for "up-to-date". For
+   * "conflict" it carries an active `merge` with unmerged paths.
+   */
   readonly state: RepositoryState;
 }
 
@@ -319,16 +322,20 @@ function mergeTrees(
 /**
  * Merge `branchName` into HEAD.
  *
- * Supported: up-to-date, fast-forward, and clean recursive three-way merges.
- * A conflicting merge fails without changing state; P2-2 adds the persistent
- * merge/conflict state and resolution flow. Preconditions mirror Git closely:
- * the working tree must be clean, and the target must be a real branch.
+ * Supported: up-to-date, fast-forward, clean three-way merges, and conflicting
+ * merges that leave an active merge state for the player to resolve. The
+ * working tree must be clean and the target must be a real branch.
  */
 export function mergeBranch(
   state: RepositoryState,
   branchName: string,
   options: MergeOptions,
 ): MergeOutcome {
+  if (state.merge !== null) {
+    throw new Error(
+      "git merge: a merge is already in progress. Resolve it and commit, or run 'git merge --abort'.",
+    );
+  }
   const headCommit = getHeadCommit(state);
   if (headCommit === undefined) {
     throw new Error("git merge: the current branch has no commits yet.");
@@ -376,9 +383,37 @@ export function mergeBranch(
   const baseSnapshot = state.commits.get(baseId)?.snapshot ?? new Map();
   const merged = mergeTrees(baseSnapshot, headCommit.snapshot, targetCommit.snapshot, branchName);
   if (merged.conflicts.length > 0) {
-    throw new Error(
-      `Automatic merge failed; conflicts in: ${merged.conflicts.join(", ")}. Nothing was changed.`,
-    );
+    // Real Git's index has multiple stages per conflicted path. Simplification:
+    // the index keeps HEAD's version for conflicted paths (so `git diff` shows
+    // the marker file) while the path is reported as unmerged until staged.
+    const conflicts = [...merged.conflicts].sort();
+    const conflictSet = new Set<RepoPath>(conflicts);
+    const index = new Map<RepoPath, string>(headCommit.snapshot);
+    for (const path of new Set<RepoPath>([...index.keys(), ...merged.files.keys()])) {
+      if (conflictSet.has(path)) {
+        continue;
+      }
+      const contents = merged.files.get(path);
+      if (contents === undefined) {
+        index.delete(path);
+      } else {
+        index.set(path, contents);
+      }
+    }
+    return {
+      kind: "conflict",
+      state: {
+        ...state,
+        workingTree: merged.files,
+        index,
+        merge: {
+          source: branchName,
+          sourceCommitId: targetId,
+          baseCommitId: baseId,
+          conflicts,
+        },
+      },
+    };
   }
 
   const prepared: RepositoryState = {
@@ -394,4 +429,22 @@ export function mergeBranch(
     allowEmpty: true,
   });
   return { kind: "merge", state: committed };
+}
+
+/**
+ * Abort an in-progress merge: clear merge state and restore HEAD's snapshot
+ * into the index and working tree. Merges require a clean tree, so nothing
+ * else can be lost.
+ */
+export function abortMerge(state: RepositoryState): RepositoryState {
+  if (state.merge === null) {
+    throw new Error("git merge: there is no merge to abort.");
+  }
+  const snapshot = getHeadCommit(state)?.snapshot ?? new Map();
+  return {
+    ...state,
+    merge: null,
+    workingTree: new Map(snapshot),
+    index: new Map(snapshot),
+  };
 }

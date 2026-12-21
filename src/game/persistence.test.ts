@@ -29,6 +29,30 @@ describe("persistence round-trip", () => {
     );
     expect(loaded.profile).toBeNull();
   });
+
+  it("restores an in-progress merge state", () => {
+    const withMerge = {
+      ...seedPulseRepository(),
+      merge: {
+        source: "feature",
+        sourceCommitId: "f000001",
+        baseCommitId: "a1b2c3d",
+        conflicts: ["README.md"],
+      },
+    };
+
+    const loaded = deserializeAppState(serializeAppState(null, withMerge, createEmptyEvidence()));
+    expect(loaded.repository.merge).toEqual(withMerge.merge);
+  });
+
+  it("defaults merge to null for saves written before merge support", () => {
+    const json = JSON.parse(
+      serializeAppState(null, seedPulseRepository(), createEmptyEvidence()),
+    ) as { repository: { merge?: unknown } };
+    delete json.repository.merge;
+
+    expect(deserializeAppState(JSON.stringify(json)).repository.merge).toBeNull();
+  });
 });
 
 describe("deserializeAppState validation", () => {

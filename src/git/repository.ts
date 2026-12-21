@@ -8,6 +8,7 @@ export function createRepository(): RepositoryState {
     head: { type: "branch", name: "main" },
     workingTree: new Map(),
     index: new Map(),
+    merge: null,
   };
 }
 
@@ -22,7 +23,10 @@ export function writeFile(
   return { ...state, workingTree };
 }
 
-/** Stage the current working tree contents of a path. The index keeps a snapshot. */
+/**
+ * Stage the current working tree contents of a path. The index keeps a
+ * snapshot. Like `git add`, staging a conflicted path marks it resolved.
+ */
 export function stageFile(state: RepositoryState, path: RepoPath): RepositoryState {
   const contents = state.workingTree.get(path);
   if (contents === undefined) {
@@ -30,7 +34,11 @@ export function stageFile(state: RepositoryState, path: RepoPath): RepositorySta
   }
   const index = new Map(state.index);
   index.set(path, contents);
-  return { ...state, index };
+  const merge =
+    state.merge === null
+      ? null
+      : { ...state.merge, conflicts: state.merge.conflicts.filter((entry) => entry !== path) };
+  return { ...state, index, merge };
 }
 
 /** The commit HEAD currently points at, if any. */
