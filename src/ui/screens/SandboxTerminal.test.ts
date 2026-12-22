@@ -35,6 +35,14 @@ async function press(key: string, options: Record<string, unknown> = {}) {
 }
 
 describe("SandboxTerminal", () => {
+  it("focuses the prompt when the terminal area is clicked", async () => {
+    renderTerminal();
+
+    await fireEvent.click(screen.getByRole("log", { name: /terminal output/i }));
+
+    expect(document.activeElement).toBe(input());
+  });
+
   it("runs a command, echoes the prompt and prints its output", async () => {
     const onRunCommand = renderTerminal();
 

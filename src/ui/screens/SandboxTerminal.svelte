@@ -53,6 +53,19 @@ $effect(() => {
   }
 });
 
+// Clicking anywhere in the terminal focuses the prompt (real terminal
+// behaviour). Attached as a DOM listener rather than a template handler so the
+// static container does not need an interactive ARIA role.
+$effect(() => {
+  const box = terminalBox;
+  if (box === null) {
+    return;
+  }
+  const focusPrompt = () => inputField?.focus();
+  box.addEventListener("click", focusPrompt);
+  return () => box.removeEventListener("click", focusPrompt);
+});
+
 function focusInput() {
   inputField?.focus();
 }
