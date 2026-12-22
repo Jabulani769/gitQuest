@@ -1,4 +1,5 @@
 <script lang="ts">
+import CommitGraph from "../../components/CommitGraph.svelte";
 import InfoModal from "../../components/InfoModal.svelte";
 import TopNav from "../../components/TopNav.svelte";
 import type { PlayerProfile } from "../../game/persistence.ts";
@@ -45,11 +46,6 @@ const status = $derived(getStatus(session.repository));
 const headSnapshot = $derived(getHeadSnapshot(session.repository));
 const statusByPath = $derived(new Map(status.entries.map((entry) => [entry.path, entry])));
 const files = $derived([...session.repository.workingTree.keys()].sort());
-const commits = $derived(
-  [...session.repository.commits.values()].sort((a, b) =>
-    a.timestamp === b.timestamp ? (a.id < b.id ? -1 : 1) : a.timestamp < b.timestamp ? 1 : -1,
-  ),
-);
 const shownHints = $derived(
   challenge === undefined ? [] : challenge.hints.slice(0, session.hintsRevealed),
 );
@@ -64,17 +60,6 @@ const showNextChallenge = $derived(
   session.challengeId !== null &&
     (session.completed.includes(session.challengeId) || evaluation?.complete === true),
 );
-
-function branchesAt(commitId: string): string[] {
-  return [...session.repository.branches.entries()]
-    .filter(([, id]) => id === commitId)
-    .map(([name]) => name)
-    .sort();
-}
-
-function isHeadBranch(branch: string): boolean {
-  return session.repository.head.type === "branch" && session.repository.head.name === branch;
-}
 
 function fileKind(path: string): string {
   const extension = path.slice(path.lastIndexOf(".") + 1);
@@ -443,25 +428,7 @@ function confirmReset() {
 
       <section class="panel graph" aria-label="Commit graph">
         <h2>Commit graph</h2>
-        <ol class="graph-list">
-          {#each commits as commit (commit.id)}
-            <li>
-              <span class="dot" aria-hidden="true"></span>
-              <span class="graph-text">
-                <span class="graph-message">{commit.message}</span>
-                <span class="muted graph-meta">
-                  {commit.id}
-                  {#each branchesAt(commit.id) as branch (branch)}
-                    <span class="branch-label">{branch}{isHeadBranch(branch) ? " · HEAD" : ""}</span>
-                  {/each}
-                  {#if commit.parents.length > 1}
-                    <span class="branch-label merge-label">merge</span>
-                  {/if}
-                </span>
-              </span>
-            </li>
-          {/each}
-        </ol>
+        <CommitGraph repository={session.repository} />
       </section>
     </aside>
   </div>
@@ -1037,68 +1004,6 @@ function confirmReset() {
 
   .fine {
     font-size: 12px;
-  }
-
-  /* Commit graph (same treatment as the workspace) */
-  .graph-list {
-    list-style: none;
-    margin: 0;
-    padding: 0 0 0 6px;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .graph-list li {
-    display: flex;
-    gap: 12px;
-    padding: 8px 0 8px 18px;
-    border-left: 2px solid var(--border-strong);
-    position: relative;
-  }
-
-  .dot {
-    position: absolute;
-    left: -6px;
-    top: 14px;
-    width: 10px;
-    height: 10px;
-    border-radius: 999px;
-    background: var(--v2-mint);
-  }
-
-  .graph-text {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .graph-message {
-    font-weight: 600;
-    font-size: 14px;
-  }
-
-  .graph-meta {
-    font-family: var(--font-code);
-    font-size: 12px;
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .branch-label {
-    background: var(--v2-primary-soft);
-    color: #ffffff;
-    border-radius: 999px;
-    padding: 1px 8px;
-    font-family: var(--font-body);
-    font-weight: 600;
-  }
-
-  .merge-label {
-    background: var(--warning-bg);
-    color: var(--v2-amber);
   }
 
   .sr-only {

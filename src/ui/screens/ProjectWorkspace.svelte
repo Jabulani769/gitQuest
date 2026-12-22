@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onDestroy, onMount, tick } from "svelte";
+import CommitGraph from "../../components/CommitGraph.svelte";
 import InfoModal from "../../components/InfoModal.svelte";
 import TopNav from "../../components/TopNav.svelte";
 import {
@@ -55,7 +56,6 @@ const step = $derived(getMission01Step(repository, evidence));
 const files = $derived([...repository.workingTree.keys()]);
 const stagedEntries = $derived(status.entries.filter((entry) => entry.staged));
 const changeEntries = $derived(status.entries.filter((entry) => !entry.staged));
-const commits = $derived([...repository.commits.values()].reverse());
 
 let selectedPath = $state(MISSION_FILE);
 // Editor draft is local editing state, refreshed explicitly on file select.
@@ -666,22 +666,7 @@ function submitTerminal(event: SubmitEvent) {
 
       <section class="panel graph" aria-label="Commit graph">
       <h2>Commit graph</h2>
-      <ol class="graph-list">
-        {#each commits as commit (commit.id)}
-          <li>
-            <span class="dot" aria-hidden="true"></span>
-            <span class="graph-text">
-              <span class="graph-message">{commit.message}</span>
-              <span class="muted graph-meta">
-                {commit.id.slice(0, 7)}
-                {#each [...repository.branches.entries()].filter(([, id]) => id === commit.id) as [branch] (branch)}
-                  <span class="branch-label">{branch} · HEAD</span>
-                {/each}
-              </span>
-            </span>
-          </li>
-        {/each}
-      </ol>
+      <CommitGraph {repository} />
       </section>
     </aside>
   </div>
@@ -1423,62 +1408,6 @@ function submitTerminal(event: SubmitEvent) {
 
   .prompt-line:focus-within {
     box-shadow: 0 0 0 3px rgb(91 95 239 / 0.25);
-  }
-
-  .graph-list {
-    list-style: none;
-    margin: 0;
-    padding: 0 0 0 6px;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .graph-list li {
-    display: flex;
-    gap: 12px;
-    padding: 8px 0 8px 18px;
-    border-left: 2px solid var(--border-strong);
-    position: relative;
-  }
-
-  .dot {
-    position: absolute;
-    left: -6px;
-    top: 14px;
-    width: 10px;
-    height: 10px;
-    border-radius: 999px;
-    background: var(--v2-mint);
-  }
-
-  .graph-text {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .graph-message {
-    font-weight: 600;
-    font-size: 14px;
-  }
-
-  .graph-meta {
-    font-family: var(--font-code);
-    font-size: 12px;
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .branch-label {
-    background: var(--v2-primary-soft);
-    color: #ffffff;
-    border-radius: 999px;
-    padding: 1px 8px;
-    font-family: var(--font-body);
-    font-weight: 600;
   }
 
   /* Corner toasts (bottom-right): auto-dismiss, no sticky space. */
