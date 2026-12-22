@@ -12,6 +12,7 @@ playwright-report/
 # environment
 .env
 .env.*
+!.env.example
 *.local
 
 # editor / OS noise
