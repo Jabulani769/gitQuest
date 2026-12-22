@@ -8,9 +8,11 @@ interface Props {
   profile: PlayerProfile;
   repository: RepositoryState;
   evidence: Mission01Evidence;
+  /** Opens the sandbox challenge that continues the mission path. */
+  onPractice?: (challengeId: string) => void;
 }
 
-let { profile, repository, evidence }: Props = $props();
+let { profile, repository, evidence, onPractice }: Props = $props();
 
 const evaluation = $derived(evaluateMission01(repository, evidence));
 const commits = $derived([...repository.commits.values()].reverse());
@@ -48,7 +50,13 @@ const passedChecks = $derived(evaluation.checks.filter((check) => check.passed).
         </p>
         <div class="actions">
           {#if evaluation.complete}
-            <a class="btn btn-primary" href="#/hq">Continue</a>
+            <a
+              class="btn btn-primary"
+              href="#/sandbox"
+              onclick={() => onPractice?.("branch-and-commit")}
+            >
+              Next challenge
+            </a>
             <a class="btn btn-secondary" href="#/hq">Back to HQ</a>
           {:else}
             <a class="btn btn-primary" href="#/workspace">Try again</a>

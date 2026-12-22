@@ -151,6 +151,20 @@ describe("Sandbox (S6)", () => {
     expect(screen.getByText("Working tree is clean")).toBeTruthy();
   });
 
+  it("offers the next challenge once the current one is complete", async () => {
+    const props = renderSandbox({
+      session: {
+        ...createSandboxSession({ challengeId: "first-commit" }),
+        completed: ["first-commit"],
+      },
+    });
+
+    const next = screen.getByRole("button", { name: "Next: Work on a branch" });
+    await fireEvent.click(next);
+
+    expect(props.onSelectChallenge).toHaveBeenCalledWith("branch-and-commit");
+  });
+
   it("briefs a complex challenge and closes on start", async () => {
     renderSandbox();
 

@@ -253,7 +253,7 @@ function handlePractice(challengeId: string) {
     onHintUsed={handleHintUsed}
   />
 {:else if route === "/debrief"}
-  <MissionDebrief {profile} {repository} {evidence} />
+  <MissionDebrief {profile} {repository} {evidence} onPractice={handlePractice} />
 {:else if route === "/sandbox"}
   <Sandbox
     {profile}

@@ -57,6 +57,13 @@ const completedChallenges = $derived(
   SANDBOX_CHALLENGES.filter((item) => session.completed.includes(item.id)).length,
 );
 const changedCount = $derived(status.entries.length + status.unmerged.length);
+const nextChallenge = $derived(
+  SANDBOX_CHALLENGES.find((item) => !session.completed.includes(item.id)),
+);
+const showNextChallenge = $derived(
+  session.challengeId !== null &&
+    (session.completed.includes(session.challengeId) || evaluation?.complete === true),
+);
 
 function branchesAt(commitId: string): string[] {
   return [...session.repository.branches.entries()]
@@ -294,6 +301,19 @@ function confirmReset() {
           </ul>
           {#if evaluation.complete}
             <p class="complete-note" role="status">Challenge complete.</p>
+          {/if}
+          {#if showNextChallenge}
+            {#if nextChallenge !== undefined}
+              <button
+                type="button"
+                class="btn btn-primary next-btn"
+                onclick={() => selectChallenge(nextChallenge.id)}
+              >
+                Next: {nextChallenge.title}
+              </button>
+            {:else}
+              <p class="muted fine">All challenges complete.</p>
+            {/if}
           {/if}
           {#if demonstratedSkills.length > 0}
             <h3>Skills shown</h3>

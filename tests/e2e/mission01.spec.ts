@@ -46,8 +46,13 @@ test("new player completes Mission 01 end to end and survives reload", async ({ 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Heading shipped" })).toBeVisible();
 
-  await page.getByRole("link", { name: "Continue" }).click();
-  await expect(page.getByText("Completed").first()).toBeVisible();
+  // The debrief advances straight into the next challenge instead of HQ.
+  await page.getByRole("link", { name: "Next challenge" }).click();
+  await expect(page.getByRole("heading", { name: /^Sandbox\b/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Work on a branch/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 });
 
 test("theme toggle flips data-theme, works from the keyboard, and persists across reload", async ({
