@@ -10,6 +10,7 @@ import {
 } from "../../game/sandbox.ts";
 import { getHeadSnapshot } from "../../git/repository.ts";
 import { getStatus } from "../../git/status.ts";
+import SandboxTerminal from "./SandboxTerminal.svelte";
 
 interface Props {
   profile: PlayerProfile;
@@ -32,7 +33,6 @@ let {
 }: Props = $props();
 
 const HINT_LEVELS = ["Nudge", "Concept", "Command"];
-const QUICK_COMMANDS = ["git status", "git diff", "git log --oneline", "git branch"];
 
 const challenge = $derived(
   session.challengeId === null ? undefined : getSandboxChallenge(session.challengeId),
@@ -105,40 +105,11 @@ function changeNote(path: string): string {
 }
 
 // Terminal ---------------------------------------------------------------
-interface TerminalLine {
-  text: string;
-  kind: "input" | "output" | "error";
-}
-
-let terminalLines = $state<TerminalLine[]>([]);
-let terminalInput = $state("");
-let terminalField = $state<HTMLInputElement | null>(null);
-
-function useQuickCommand(command: string) {
-  terminalInput = command;
-  terminalField?.focus();
-}
-
-function submitTerminal(event: SubmitEvent) {
-  event.preventDefault();
-  const command = terminalInput.trim();
-  if (!command) {
-    return;
-  }
-  const result = onRunCommand(command);
-  const next: TerminalLine[] = [...terminalLines, { text: `$ ${command}`, kind: "input" }];
-  if (result.output) {
-    for (const line of result.output.split("\n")) {
-      next.push({ text: line, kind: result.ok ? "output" : "error" });
-    }
-  }
-  terminalLines = next;
-  terminalInput = "";
-  terminalField?.focus();
-}
+// The transcript lives inside SandboxTerminal; bumping the key clears it.
+let terminalKey = $state(0);
 
 function clearWorkspace() {
-  terminalLines = [];
+  terminalKey += 1;
   selectedPath = null;
   draft = "";
 }
@@ -359,37 +330,13 @@ function confirmReset() {
       <section class="panel terminal" aria-label="Terminal">
         <div class="terminal-head">
           <h2>Terminal</h2>
-          <div class="chips" aria-label="Quick commands">
-            {#each QUICK_COMMANDS as command (command)}
-              <button type="button" class="chip-btn" onclick={() => useQuickCommand(command)}>
-                {command}
-              </button>
-            {/each}
-          </div>
+          <span class="terminal-keys">↑↓ history · Tab completes · Ctrl+L clears</span>
         </div>
-        <div class="terminal-box">
-          <div class="terminal-output" role="log" aria-live="polite" aria-label="Terminal output">
-            {#if terminalLines.length === 0}
-              <p class="term-line term-hint">Type a git command and press Enter. Try git status.</p>
-            {/if}
-            {#each terminalLines as line, i (i)}
-              <p class="term-line term-{line.kind}">{line.text}</p>
-            {/each}
-          </div>
-          <form class="prompt-line" onsubmit={submitTerminal}>
-            <span aria-hidden="true">$</span>
-            <label class="sr-only" for="sandbox-terminal-input">Terminal command</label>
-            <input
-              id="sandbox-terminal-input"
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
-              placeholder="Type a command and press Enter"
-              bind:value={terminalInput}
-              bind:this={terminalField}
-            />
-          </form>
-        </div>
+        <SandboxTerminal
+          {onRunCommand}
+          branches={[...session.repository.branches.keys()].sort()}
+          resetKey={terminalKey}
+        />
       </section>
     </div>
 
@@ -943,100 +890,10 @@ function confirmReset() {
     margin: 0;
   }
 
-  .chips {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .chip-btn {
+  .terminal-keys {
     font-family: var(--font-code);
     font-size: 12px;
-    background: var(--v2-card-raised);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 4px 12px;
-    cursor: pointer;
-  }
-
-  .chip-btn:hover {
-    border-color: var(--v2-primary-bright);
-  }
-
-  .terminal-box {
-    flex: 1;
-    background: var(--v2-editor-bg);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 12px;
-    font-family: var(--font-code);
-    font-size: 13px;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  .terminal-output {
-    flex: 1;
-    min-height: 140px;
-    max-height: 220px;
-    overflow-y: auto;
-  }
-
-  .term-line {
-    margin: 0;
-    white-space: pre-wrap;
-  }
-
-  .term-hint {
     color: var(--muted);
-    font-style: italic;
-  }
-
-  .term-input {
-    color: var(--v2-mint);
-    font-weight: 700;
-  }
-
-  .term-output {
-    color: var(--muted);
-  }
-
-  .term-error {
-    color: var(--danger);
-  }
-
-  .prompt-line {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 10px;
-    border: 1px solid var(--v2-primary-bright);
-    border-radius: 8px;
-    padding: 8px 12px;
-  }
-
-  .prompt-line input {
-    flex: 1;
-    font-family: var(--font-code);
-    font-size: 13px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--text);
-  }
-
-  .prompt-line input::placeholder {
-    color: var(--muted);
-  }
-
-  .prompt-line input:focus-visible {
-    outline: none;
-  }
-
-  .prompt-line:focus-within {
-    box-shadow: 0 0 0 3px rgb(91 95 239 / 0.25);
   }
 
   /* Repository */
