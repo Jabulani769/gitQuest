@@ -1,4 +1,5 @@
 import { getHeadCommit } from "./repository.ts";
+import { resolveCommitish } from "./revisions.ts";
 import { getStatus } from "./status.ts";
 import type { Commit, RepositoryState } from "./types.ts";
 
@@ -92,6 +93,22 @@ export function createBranch(state: RepositoryState, name: string): RepositorySt
   }
   const branches = new Map(state.branches);
   branches.set(name, headCommit.id);
+  return { ...state, branches };
+}
+
+/** Create a branch at any resolvable revision without moving HEAD. */
+export function createBranchAt(
+  state: RepositoryState,
+  name: string,
+  startPoint: string,
+): RepositoryState {
+  validateBranchName(name);
+  if (state.branches.has(name)) {
+    throw new Error(`fatal: a branch named '${name}' already exists`);
+  }
+  const commitId = resolveCommitish(state, startPoint);
+  const branches = new Map(state.branches);
+  branches.set(name, commitId);
   return { ...state, branches };
 }
 

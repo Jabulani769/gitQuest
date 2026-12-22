@@ -314,7 +314,7 @@ describe("executeGitCommand: unsupported input", () => {
 
     expect(result.ok).toBe(false);
     expect(result.output).toBe(
-      "git: 'comit' is not a git command. Did you mean 'commit'? Supported commands: status, add, commit, diff, log, branch, switch, checkout, merge.",
+      "git: 'comit' is not a git command. Did you mean 'commit'? Supported commands: status, add, commit, diff, log, branch, switch, checkout, merge, rebase, stash, restore, reset, cherry-pick, revert, remote, fetch, push, pull, reflog, show, blame.",
     );
     expect(result.state).toBe(seeded);
   });
@@ -325,7 +325,7 @@ describe("executeGitCommand: unsupported input", () => {
 
     expect(result.ok).toBe(false);
     expect(result.output).toBe(
-      "git: 'frobnicate' is not a git command. Supported commands: status, add, commit, diff, log, branch, switch, checkout, merge.",
+      "git: 'frobnicate' is not a git command. Supported commands: status, add, commit, diff, log, branch, switch, checkout, merge, rebase, stash, restore, reset, cherry-pick, revert, remote, fetch, push, pull, reflog, show, blame.",
     );
     expect(result.state).toBe(seeded);
   });

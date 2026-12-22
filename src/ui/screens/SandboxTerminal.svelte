@@ -19,8 +19,21 @@ const SUBCOMMANDS = [
   "switch",
   "checkout",
   "merge",
+  "rebase",
+  "stash",
+  "cherry-pick",
+  "restore",
+  "reset",
+  "revert",
+  "reflog",
+  "remote",
+  "fetch",
+  "push",
+  "pull",
+  "show",
+  "blame",
 ];
-const BRANCH_COMMANDS = ["switch", "checkout", "merge", "branch"];
+const BRANCH_COMMANDS = ["switch", "checkout", "merge", "branch", "rebase"];
 
 type LineKind = "input" | "output" | "error" | "add" | "del" | "hunk" | "meta" | "warn" | "hint";
 

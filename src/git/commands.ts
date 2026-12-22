@@ -1,11 +1,28 @@
-import { createAndSwitchBranch, createBranch, formatBranchList, switchBranch } from "./branches.ts";
+import { executeAdvancedCommand } from "./advancedCommands.ts";
+import {
+  createAndSwitchBranch,
+  createBranch,
+  createBranchAt,
+  formatBranchList,
+  switchBranch,
+} from "./branches.ts";
 import { createCommit, nextCommitId } from "./commit.ts";
 import { getDiffOutput } from "./diff.ts";
 import { formatGitLog } from "./log.ts";
 import { abortMerge, mergeBranch } from "./merge.ts";
-import { getHeadSnapshot, stageFile } from "./repository.ts";
+import { formatGitReflog } from "./reflog.ts";
+import { getHeadCommit, getHeadSnapshot, stageFile } from "./repository.ts";
+import { resolveCommitish } from "./revisions.ts";
 import { getStatus } from "./status.ts";
 import type { RepositoryState } from "./types.ts";
+import {
+  amendCommit,
+  type ResetMode,
+  resetPaths,
+  resetRepository,
+  restorePath,
+  revertCommit,
+} from "./undo.ts";
 
 export interface CommandResult {
   readonly ok: boolean;
@@ -35,6 +52,19 @@ const KNOWN_SUBCOMMANDS = [
   "switch",
   "checkout",
   "merge",
+  "rebase",
+  "stash",
+  "restore",
+  "reset",
+  "cherry-pick",
+  "revert",
+  "remote",
+  "fetch",
+  "push",
+  "pull",
+  "reflog",
+  "show",
+  "blame",
 ] as const;
 
 /** Split a command line on whitespace, honouring single and double quotes. */
@@ -235,12 +265,53 @@ export function executeGitCommand(
   }
 
   if (subcommand === "commit") {
-    const messageFlag = args.indexOf("-m");
-    if (messageFlag === -1 || args[messageFlag + 1] === undefined) {
+    let amend = false;
+    let message: string | undefined;
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i];
+      if (arg === "--amend") {
+        if (amend) {
+          return fail(state, "git commit: '--amend' given twice.");
+        }
+        amend = true;
+        continue;
+      }
+      if (arg === "-m") {
+        const value = args[i + 1];
+        if (value === undefined || message !== undefined) {
+          return fail(state, 'Usage: git commit -m "<message>" [--amend]');
+        }
+        message = value;
+        i++;
+        continue;
+      }
+      return fail(
+        state,
+        `git commit: unsupported option '${arg}'. Supported: git commit -m "<message>" [--amend]`,
+      );
+    }
+    const commitId = options.commitId ?? nextCommitId(state);
+    if (amend) {
+      try {
+        const next = amendCommit(state, {
+          id: commitId,
+          author: options.author ?? "Developer",
+          timestamp: options.timestamp ?? "2026-01-01T00:00:00.000Z",
+          ...(message === undefined ? {} : { message }),
+        });
+        const amended = getHeadCommit(next);
+        return {
+          ok: true,
+          output: `[${next.head.type === "branch" ? next.head.name : "detached HEAD"} ${commitId.slice(0, 7)}] ${amended?.message ?? ""}`,
+          state: next,
+        };
+      } catch (error) {
+        return fail(state, error instanceof Error ? error.message : "git commit --amend failed.");
+      }
+    }
+    if (message === undefined) {
       return fail(state, 'Usage: git commit -m "<message>"');
     }
-    const message = args[messageFlag + 1] ?? "";
-    const commitId = options.commitId ?? nextCommitId(state);
     try {
       const next = createCommit(state, message, {
         id: commitId,
@@ -306,7 +377,21 @@ export function executeGitCommand(
         return fail(state, errorMessage(error, "git branch failed."));
       }
     }
-    return fail(state, "Usage: git branch [<name>]");
+    const startPoint = args[1];
+    if (
+      args.length === 2 &&
+      name !== undefined &&
+      !name.startsWith("-") &&
+      startPoint !== undefined &&
+      !startPoint.startsWith("-")
+    ) {
+      try {
+        return { ok: true, output: "", state: createBranchAt(state, name, startPoint) };
+      } catch (error) {
+        return fail(state, errorMessage(error, "git branch failed."));
+      }
+    }
+    return fail(state, "Usage: git branch [<name> [<start-point>]]");
   }
 
   if (subcommand === "switch") {
@@ -406,6 +491,153 @@ export function executeGitCommand(
     } catch (error) {
       return fail(state, errorMessage(error, "git merge failed."));
     }
+  }
+
+  if (subcommand === "restore") {
+    let staged = false;
+    let source: "HEAD" | undefined;
+    const paths: string[] = [];
+    let afterSeparator = false;
+    for (const arg of args) {
+      if (afterSeparator || !arg.startsWith("-")) {
+        paths.push(arg);
+        continue;
+      }
+      if (arg === "--") {
+        afterSeparator = true;
+      } else if (arg === "--staged") {
+        staged = true;
+      } else if (arg === "--source=HEAD") {
+        source = "HEAD";
+      } else {
+        return fail(
+          state,
+          `git restore: unsupported option '${arg}'. Supported: git restore [--staged] [--source=HEAD] [--] <path>...`,
+        );
+      }
+    }
+    if (paths.length === 0) {
+      return fail(state, "Usage: git restore [--staged] [--source=HEAD] <path>...");
+    }
+    try {
+      let next = state;
+      for (const path of paths) {
+        next = restorePath(next, path, {
+          ...(staged ? { staged: true } : {}),
+          ...(source === undefined ? {} : { source }),
+        });
+      }
+      return { ok: true, output: "", state: next };
+    } catch (error) {
+      return fail(state, errorMessage(error, "git restore failed."));
+    }
+  }
+
+  if (subcommand === "reset") {
+    let mode: ResetMode = "mixed";
+    let modeGiven = false;
+    const targets: string[] = [];
+    let afterSeparator = false;
+    for (const arg of args) {
+      if (afterSeparator) {
+        targets.push(arg);
+        continue;
+      }
+      if (arg === "--") {
+        afterSeparator = true;
+      } else if (arg === "--mixed" || arg === "--soft" || arg === "--hard") {
+        if (modeGiven) {
+          return fail(state, "git reset: only one mode may be given.");
+        }
+        mode = arg.slice(2) as ResetMode;
+        modeGiven = true;
+      } else if (arg.startsWith("-")) {
+        return fail(
+          state,
+          `git reset: unsupported option '${arg}'. Supported: git reset [--mixed|--hard] [HEAD] [--] [<path>...]`,
+        );
+      } else {
+        targets.push(arg);
+      }
+    }
+
+    let paths = targets;
+    const first = targets[0];
+    if (first === "HEAD") {
+      paths = targets.slice(1);
+    } else if (first !== undefined && (state.branches.has(first) || state.commits.has(first))) {
+      return fail(state, `git reset: only HEAD is supported as a commit target, not '${first}'.`);
+    }
+
+    try {
+      if (paths.length > 0) {
+        if (mode !== "mixed") {
+          return fail(state, `git reset: '--${mode}' cannot be combined with paths.`);
+        }
+        return { ok: true, output: "", state: resetPaths(state, paths) };
+      }
+      const next = resetRepository(state, { mode });
+      if (mode !== "hard") {
+        return { ok: true, output: "", state: next };
+      }
+      const head = getHeadCommit(next);
+      return {
+        ok: true,
+        output:
+          head === undefined
+            ? "HEAD is now at (no commit)"
+            : `HEAD is now at ${head.id.slice(0, 7)} ${head.message.split("\n")[0] ?? ""}`,
+        state: next,
+      };
+    } catch (error) {
+      return fail(state, errorMessage(error, "git reset failed."));
+    }
+  }
+
+  if (subcommand === "revert") {
+    const target = args[0];
+    if (target?.startsWith("-")) {
+      return fail(
+        state,
+        `git revert: unsupported option '${target}'. Supported: git revert <commit>`,
+      );
+    }
+    if (args.length !== 1 || target === undefined) {
+      return fail(state, "Usage: git revert <commit>");
+    }
+    try {
+      const targetId = resolveCommitish(state, target);
+      const commitId = options.commitId ?? nextCommitId(state);
+      const next = revertCommit(state, targetId, {
+        id: commitId,
+        author: options.author ?? "Developer",
+        timestamp: options.timestamp ?? "2026-01-01T00:00:00.000Z",
+      });
+      const head = getHeadCommit(next);
+      return {
+        ok: true,
+        output: `[${next.head.type === "branch" ? next.head.name : "detached HEAD"} ${commitId.slice(0, 7)}] ${head?.message ?? ""}`,
+        state: next,
+      };
+    } catch (error) {
+      return fail(state, errorMessage(error, "git revert failed."));
+    }
+  }
+
+  if (subcommand === "reflog") {
+    const arg = args[0];
+    if (arg?.startsWith("-")) {
+      return fail(state, `git reflog: unsupported option '${arg}'. Supported: git reflog`);
+    }
+    if (args.length > 0) {
+      return fail(state, "Usage: git reflog");
+    }
+    return { ok: true, output: formatGitReflog(state), state };
+  }
+
+  const advanced = executeAdvancedCommand(state, subcommand, args, options);
+  if (advanced !== null) {
+    return advanced;
   }
 
   const suggestion = KNOWN_SUBCOMMANDS.map((known) => ({

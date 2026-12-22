@@ -399,6 +399,18 @@ function confirmReset() {
             <span>{session.repository.merge.conflicts.length} unresolved</span>
           </div>
         {/if}
+        {#if session.repository.rebase}
+          <div class="merge-banner">
+            <span>Rebasing onto {session.repository.rebase.onto.slice(0, 7)}</span>
+            <span>{session.repository.rebase.conflicts.length} unresolved</span>
+          </div>
+        {/if}
+        {#if session.repository.cherryPick}
+          <div class="merge-banner">
+            <span>Cherry-picking {session.repository.cherryPick.commitId.slice(0, 7)}</span>
+            <span>{session.repository.cherryPick.conflicts.length} unresolved</span>
+          </div>
+        {/if}
         {#if changedCount > 0}
           <ul class="change-list">
             {#each status.unmerged as path (path)}
@@ -462,6 +474,7 @@ function confirmReset() {
       "Edit the file and keep the final text you want.",
       "Delete the marker lines, save, then stage the file.",
       'Then run git commit -m "Resolve conflict" to finish the merge.',
+      "Or run git merge --abort to undo the merge completely.",
     ]}
     primaryLabel="Got it"
     onPrimary={() => (conflictOpen = false)}

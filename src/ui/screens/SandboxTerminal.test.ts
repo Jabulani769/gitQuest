@@ -135,11 +135,20 @@ describe("SandboxTerminal", () => {
 
   it("completes git subcommands with Tab", async () => {
     renderTerminal();
-    await type("git sta");
+    await type("git stat");
 
     await press("Tab");
 
     expect(input().value).toBe("git status ");
+  });
+
+  it("completes advanced subcommands with Tab", async () => {
+    renderTerminal();
+    await type("git reve");
+
+    await press("Tab");
+
+    expect(input().value).toBe("git revert ");
   });
 
   it("completes branch names for branch commands with Tab", async () => {

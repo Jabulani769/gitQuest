@@ -130,7 +130,7 @@ test("cancelling sandbox reset keeps work", async ({ page }) => {
   await openSandbox(page);
   await page.getByRole("button", { name: /Make a commit/ }).click();
 
-  await page.getByRole("button", { name: "README.md" }).click();
+  await page.getByRole("button", { name: "README.md", exact: true }).click();
   await page.getByLabel(/file contents/i).fill("# Temporary\n");
   await page.getByRole("button", { name: "Save file" }).click();
   await runCommand(page, "git add README.md");
@@ -144,7 +144,7 @@ test("cancelling sandbox reset keeps work", async ({ page }) => {
   // Work, terminal history and file contents all survive a cancelled reset.
   await expect(page.getByText("Temporary work").first()).toBeVisible();
   await expect(page.getByRole("log")).toContainText("$ git commit");
-  await page.getByRole("button", { name: "README.md" }).click();
+  await page.getByRole("button", { name: "README.md", exact: true }).click();
   await expect(page.getByLabel(/file contents/i)).toHaveValue("# Temporary\n");
 });
 
@@ -186,7 +186,7 @@ test("corrupt save falls back to a fresh seed without crashing", async ({ page }
   await page.evaluate(() => localStorage.setItem("gitquest:v1", '{"__proto__":{"polluted":1}}'));
   await page.reload();
   await expect(page.getByRole("heading", { name: "Welcome to your first day" })).toBeVisible();
-  const polluted = await page.evaluate(() => (({}) as Record<string, unknown>)["polluted"]);
+  const polluted = await page.evaluate(() => (({}) as Record<string, unknown>).polluted);
   expect(polluted).toBeUndefined();
   expect(pageErrors).toEqual([]);
 });
@@ -225,7 +225,7 @@ test("XSS payloads render inert", async ({ page }) => {
   await openSandbox(page);
   await page.getByRole("button", { name: /Make a commit/ }).click();
 
-  await page.getByRole("button", { name: "README.md" }).click();
+  await page.getByRole("button", { name: "README.md", exact: true }).click();
   await page.getByLabel(/file contents/i).fill("# Pulse\n\nXSS probe.\n");
   await page.getByRole("button", { name: "Save file" }).click();
   await runCommand(page, "git add README.md");

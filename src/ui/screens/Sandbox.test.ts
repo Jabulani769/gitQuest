@@ -195,9 +195,34 @@ describe("Sandbox (S6)", () => {
     const merged = executeGitCommand(session.repository, "git merge feature");
     renderSandbox({ session: { ...session, repository: merged.state } });
 
-    expect(await screen.findByRole("dialog", { name: "Merge conflict" })).toBeTruthy();
+    const dialog = await screen.findByRole("dialog", { name: "Merge conflict" });
+    expect(dialog.textContent).toContain("git merge --abort");
     await fireEvent.click(screen.getByRole("button", { name: "Got it" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("shows rebase and cherry-pick progress banners", () => {
+    const session = createSandboxSession({ challengeId: "first-commit" });
+    renderSandbox({
+      session: {
+        ...session,
+        repository: {
+          ...session.repository,
+          rebase: {
+            branch: "main",
+            onto: "a1b2c3d",
+            originalHead: "a1b2c3d",
+            remaining: [],
+            current: null,
+            conflicts: ["README.md"],
+          },
+          cherryPick: { commitId: "b2c3d4e", originalHead: "a1b2c3d", conflicts: [] },
+        },
+      },
+    });
+
+    expect(screen.getByText("Rebasing onto a1b2c3d")).toBeTruthy();
+    expect(screen.getByText("Cherry-picking b2c3d4e")).toBeTruthy();
   });
 
   it("shows skill evidence demonstrated in the sandbox", () => {

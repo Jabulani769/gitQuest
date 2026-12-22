@@ -4,6 +4,20 @@ import { getHeadCommit, stageFile, writeFile } from "../git/repository.ts";
 import { SEED_COMMIT_ID, seedPulseRepository } from "../git/seed.ts";
 import { getStatus } from "../git/status.ts";
 import type { RepositoryState } from "../git/types.ts";
+import {
+  ADVANCED_SANDBOX_CHALLENGES,
+  ADVANCED_SANDBOX_SKILL_RULES,
+  type AdvancedSandboxSeedId,
+  evaluateAdvancedChallenge,
+  seedAdvancedSandboxRepository,
+} from "./advancedChallenges.ts";
+import {
+  evaluateTierEhChallenge,
+  seedTierEhRepository,
+  TIER_EH_CHALLENGES,
+  TIER_EH_SKILL_RULES,
+  type TierEhSeedId,
+} from "./advancedTiers.ts";
 import { collectSkillEvidence, type EvidenceRule, type SkillEvidence } from "./evidence.ts";
 
 /**
@@ -14,7 +28,8 @@ import { collectSkillEvidence, type EvidenceRule, type SkillEvidence } from "./e
  */
 
 export const SANDBOX_SEED_IDS = ["basics", "branches", "conflict"] as const;
-export type SandboxSeedId = (typeof SANDBOX_SEED_IDS)[number];
+export type SandboxSeedId =
+  (typeof SANDBOX_SEED_IDS)[number] | AdvancedSandboxSeedId | TierEhSeedId;
 
 export interface SandboxChallenge {
   readonly id: string;
@@ -83,6 +98,8 @@ export const SANDBOX_CHALLENGES: readonly SandboxChallenge[] = [
       'Try: git merge feature, edit README.md, git add README.md, git commit -m "Resolve conflict"',
     ],
   },
+  ...ADVANCED_SANDBOX_CHALLENGES,
+  ...TIER_EH_CHALLENGES,
 ];
 
 export function getSandboxChallenge(challengeId: string): SandboxChallenge | undefined {
@@ -131,8 +148,19 @@ export function seedSandboxRepository(seedId: SandboxSeedId): RepositoryState {
       state = switchBranch(state, "main");
       return commitFile(state, "README.md", "# Pulse\n\nMain notes.\n", "m000001", "Main notes");
     }
+    case "cherry-pick":
+    case "detached":
+    case "diverged":
+    case "push":
+    case "rebase-conflict":
+    case "rebase-linear":
+    case "regression":
+    case "remotes":
+    case "stash":
+    case "strategy":
+      return seedTierEhRepository(seedId);
     default:
-      throw new Error(`Unknown sandbox seed '${String(seedId)}'.`);
+      return seedAdvancedSandboxRepository(seedId);
   }
 }
 
@@ -302,8 +330,29 @@ export function evaluateSandboxChallenge(
         { id: "clean", label: "Working tree is clean", passed: clean },
       ];
       break;
-    default:
-      return null;
+    case "cherry-pick":
+    case "detached-head":
+    case "pull-rebase":
+    case "push-upstream":
+    case "rebase-conflict":
+    case "rebase-linear":
+    case "regression":
+    case "remote-fetch":
+    case "stash-resume":
+    case "strategy": {
+      checks = evaluateTierEhChallenge(session.challengeId, state) ?? [];
+      break;
+    }
+    default: {
+      const advanced = evaluateAdvancedChallenge(session.challengeId, state);
+      return advanced === null
+        ? null
+        : {
+            challengeId: session.challengeId,
+            complete: advanced.complete,
+            checks: advanced.checks,
+          };
+    }
   }
   return {
     challengeId: session.challengeId,
@@ -364,6 +413,8 @@ export const SANDBOX_SKILL_RULES: Readonly<Record<string, readonly EvidenceRule[
       detail: "Resolved conflict markers",
     },
   ],
+  ...ADVANCED_SANDBOX_SKILL_RULES,
+  ...TIER_EH_SKILL_RULES,
 };
 
 /** Skill evidence demonstrated by the active sandbox challenge. */

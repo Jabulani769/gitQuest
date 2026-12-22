@@ -8,7 +8,7 @@ test("sandbox happy path: edit, stage, commit, and complete a challenge", async 
   await page.getByRole("button", { name: /Make a commit/ }).click();
   await expect(page.getByText("Challenge complete.")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "README.md" }).click();
+  await page.getByRole("button", { name: "README.md", exact: true }).click();
   await page.getByLabel(/file contents/i).fill("# Pulse\n\nSandbox edit.\n");
   await page.getByRole("button", { name: "Save file" }).click();
 
@@ -46,7 +46,7 @@ test("sandbox conflict resolution: a merge mistake is recoverable", async ({ pag
   await expect(page.getByRole("log")).toContainText("You have unmerged paths.");
 
   // Resolve: edit the marker file, stage it, conclude the merge.
-  await page.getByRole("button", { name: "README.md" }).click();
+  await page.getByRole("button", { name: "README.md", exact: true }).click();
   await page.getByLabel(/file contents/i).fill("# Pulse\n\nResolved notes.\n");
   await page.getByRole("button", { name: "Save file" }).click();
 
@@ -63,7 +63,7 @@ test("sandbox reset discards work only after confirmation", async ({ page }) => 
   await openSandbox(page);
   await page.getByRole("button", { name: /Make a commit/ }).click();
 
-  await page.getByRole("button", { name: "README.md" }).click();
+  await page.getByRole("button", { name: "README.md", exact: true }).click();
   await page.getByLabel(/file contents/i).fill("# Temporary\n");
   await page.getByRole("button", { name: "Save file" }).click();
   await runCommand(page, "git add README.md");
