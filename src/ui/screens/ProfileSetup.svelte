@@ -565,6 +565,7 @@ function badgeStatusLabel(badge: CareerBadge): string {
     border-radius: 16px;
     padding: 20px;
     box-shadow: var(--v2-shadow);
+    min-width: 0;
   }
 
   .rail {
@@ -774,6 +775,8 @@ function badgeStatusLabel(badge: CareerBadge): string {
     font-size: 13px;
     line-height: 1.45;
     color: var(--muted);
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .maya-tip strong {
@@ -891,16 +894,21 @@ function badgeStatusLabel(badge: CareerBadge): string {
     padding: 3px 12px 3px 3px;
     font-weight: 600;
     font-size: 14px;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .preview-commit {
     font-family: var(--font-code);
     font-size: 13px;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .preview-commit .author {
     color: var(--v2-mint);
     font-weight: 600;
+    overflow-wrap: anywhere;
   }
 
   .save-status {

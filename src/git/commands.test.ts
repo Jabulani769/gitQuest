@@ -313,7 +313,20 @@ describe("executeGitCommand: unsupported input", () => {
     const result = executeGitCommand(seeded, "git comit");
 
     expect(result.ok).toBe(false);
-    expect(result.output).toBe("git: 'comit' is not a git command. Did you mean 'commit'?");
+    expect(result.output).toBe(
+      "git: 'comit' is not a git command. Did you mean 'commit'? Supported commands: status, add, commit, diff, log, branch, switch, checkout, merge.",
+    );
+    expect(result.state).toBe(seeded);
+  });
+
+  it("names the supported commands for an unknown subcommand and leaves state untouched", () => {
+    const seeded = seedPulseRepository();
+    const result = executeGitCommand(seeded, "git frobnicate");
+
+    expect(result.ok).toBe(false);
+    expect(result.output).toBe(
+      "git: 'frobnicate' is not a git command. Supported commands: status, add, commit, diff, log, branch, switch, checkout, merge.",
+    );
     expect(result.state).toBe(seeded);
   });
 

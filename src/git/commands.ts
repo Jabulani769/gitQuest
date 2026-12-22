@@ -414,10 +414,11 @@ export function executeGitCommand(
   }))
     .filter((candidate) => candidate.distance <= 2)
     .sort((x, y) => x.distance - y.distance)[0]?.known;
+  const supported = KNOWN_SUBCOMMANDS.join(", ");
   return fail(
     state,
     suggestion !== undefined
-      ? `git: '${subcommand}' is not a git command. Did you mean '${suggestion}'?`
-      : `git: '${subcommand}' is not a git command. Try 'git status'.`,
+      ? `git: '${subcommand}' is not a git command. Did you mean '${suggestion}'? Supported commands: ${supported}.`
+      : `git: '${subcommand}' is not a git command. Supported commands: ${supported}.`,
   );
 }
