@@ -230,6 +230,11 @@ function handleSandboxReset() {
 function handleSandboxEditFile(path: string, contents: string) {
   sandbox = { ...sandbox, repository: writeFile(sandbox.repository, path, contents) };
 }
+
+/** From HQ: open the sandbox challenge that practices an unpublished mission. */
+function handlePractice(challengeId: string) {
+  sandbox = startSandboxChallenge(sandbox, challengeId);
+}
 </script>
 
 {#if !profile}
@@ -270,5 +275,6 @@ function handleSandboxEditFile(path: string, contents: string) {
     {missionInProgress}
     {missionStep}
     {stats}
+    onPractice={handlePractice}
   />
 {/if}

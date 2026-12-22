@@ -27,6 +27,12 @@ describe("mission path catalog", () => {
     expect(getMissionStatus("pull-requests", true)).toBe("locked");
   });
 
+  it("routes unpublished missions to sandbox practice", () => {
+    expect(getMission("branching")?.practice).toBe("branch-and-commit");
+    expect(getMission("merging")?.practice).toBe("merge-branch");
+    expect(getMission("pull-requests")?.practice).toBeUndefined();
+  });
+
   it("counts revealed missions", () => {
     expect(countUnlockedMissions(false)).toBe(1);
     expect(countUnlockedMissions(true)).toBe(2);

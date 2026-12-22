@@ -16,6 +16,8 @@ export interface MissionDefinition {
   /** Short summary for tooltips / future briefing screens. */
   readonly summary: string;
   readonly skills: readonly string[];
+  /** Sandbox challenge that practices this mission's skills, when one exists. */
+  readonly practice?: string;
 }
 
 export const MISSION_PATH: readonly MissionDefinition[] = [
@@ -34,6 +36,7 @@ export const MISSION_PATH: readonly MissionDefinition[] = [
     detail: "Next up · coming soon",
     summary: "Create a branch so main stays safe.",
     skills: ["git branch", "git switch"],
+    practice: "branch-and-commit",
   },
   {
     id: "merging",
@@ -42,6 +45,7 @@ export const MISSION_PATH: readonly MissionDefinition[] = [
     detail: "Locked",
     summary: "Bring your branch back into main.",
     skills: ["git merge"],
+    practice: "merge-branch",
   },
   {
     id: "pull-requests",

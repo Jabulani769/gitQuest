@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/svelte";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/svelte";
+import { describe, expect, it, vi } from "vitest";
 import { getCareerStats } from "../../game/career.ts";
 import { createEmptyEvidence } from "../../game/mission01.ts";
 import { seedPulseRepository } from "../../git/seed.ts";
@@ -90,5 +90,18 @@ describe("Headquarters (S2, v2 design)", () => {
     const sandbox = screen.getByRole("link", { name: "Sandbox" });
     expect(sandbox.getAttribute("href")).toBe("#/sandbox");
     expect(screen.getByText("Intern Developer")).toBeTruthy();
+  });
+
+  it("routes unpublished Branching and Merging missions to sandbox practice", async () => {
+    const onPractice = vi.fn();
+    renderHq({ onPractice });
+
+    const branching = screen.getByRole("link", { name: /Branching/ });
+    expect(branching.getAttribute("href")).toBe("#/sandbox");
+    await fireEvent.click(branching);
+    expect(onPractice).toHaveBeenCalledWith("branch-and-commit");
+
+    await fireEvent.click(screen.getByRole("link", { name: /Merging/ }));
+    expect(onPractice).toHaveBeenCalledWith("merge-branch");
   });
 });

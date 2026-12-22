@@ -179,6 +179,25 @@ describe("evaluateSandboxChallenge", () => {
     ]);
   });
 
+  it("branch-and-commit: requires a branch commit and a return to main", () => {
+    let session = createSandboxSession({ challengeId: "branch-and-commit" });
+    expect(evaluateSandboxChallenge(session)?.complete).toBe(false);
+
+    session = run(session, "git switch -c feature");
+    session = run(edit(session, "README.md", "# Branch edit\n"), "git add README.md");
+    session = run(session, 'git commit -m "Feature work"');
+    expect(evaluateSandboxChallenge(session)?.complete).toBe(false);
+
+    session = run(session, "git switch main");
+    const evaluation = evaluateSandboxChallenge(session);
+    expect(evaluation?.complete).toBe(true);
+    expect(evaluation?.checks.map((check) => [check.id, check.passed])).toEqual([
+      ["branch", true],
+      ["commit", true],
+      ["back", true],
+    ]);
+  });
+
   it("merge-branch: requires a real merge commit containing both changes", () => {
     let session = createSandboxSession({ challengeId: "merge-branch" });
     expect(evaluateSandboxChallenge(session)?.complete).toBe(false);

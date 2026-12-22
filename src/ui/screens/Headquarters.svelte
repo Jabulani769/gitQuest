@@ -17,9 +17,12 @@ interface Props {
   missionInProgress: boolean;
   missionStep: Mission01Step;
   stats: CareerStats;
+  /** Opens a sandbox challenge for missions that are not playable yet. */
+  onPractice?: (challengeId: string) => void;
 }
 
-let { profile, missionComplete, missionInProgress, missionStep, stats }: Props = $props();
+let { profile, missionComplete, missionInProgress, missionStep, stats, onPractice }: Props =
+  $props();
 
 const STEP_LABELS: Readonly<Record<Exclude<Mission01Step, "done">, string>> = {
   edit: "Edit",
@@ -63,6 +66,7 @@ interface PathMission {
   readonly title: string;
   readonly detail: string;
   readonly status: MissionStatus;
+  readonly practice?: string | undefined;
 }
 
 const missionPath = $derived<readonly PathMission[]>(
@@ -74,6 +78,7 @@ const missionPath = $derived<readonly PathMission[]>(
       title: mission.title,
       detail: status === "complete" ? "Simulator · complete" : mission.detail,
       status,
+      practice: mission.practice,
     };
   }),
 );
@@ -249,7 +254,18 @@ const teammates: readonly Teammate[] = [
         </div>
         <div class="path-grid">
           {#each missionPath as mission (mission.id)}
-            {#if mission.status === "active" || mission.status === "complete"}
+            {#if mission.practice !== undefined}
+              <a
+                class={["path-card", mission.status, "practice"]}
+                href="#/sandbox"
+                onclick={() => onPractice?.(mission.practice ?? "")}
+              >
+                <span class="num" aria-hidden="true">{mission.number}</span>
+                <p class="path-title">{mission.title}</p>
+                <p class="path-detail">{mission.detail}</p>
+                <p class="path-detail practice-detail">Practice in sandbox →</p>
+              </a>
+            {:else if mission.status === "active" || mission.status === "complete"}
               <a class={["path-card", mission.status]} href="#/briefing">
                 <span class="num" aria-hidden="true">
                   {mission.status === "complete" ? "✓" : mission.number}
@@ -828,6 +844,21 @@ const teammates: readonly Teammate[] = [
 
   .path-card.locked {
     background: color-mix(in srgb, var(--surface) 70%, var(--bg));
+  }
+
+  .path-card.practice {
+    border-style: dashed;
+  }
+
+  .path-card.practice .num {
+    background: var(--evidence-bg);
+    border: 1px solid var(--border-strong);
+    color: var(--muted);
+  }
+
+  .path-card.practice .practice-detail {
+    color: var(--v2-teal);
+    font-weight: 600;
   }
 
   .num {

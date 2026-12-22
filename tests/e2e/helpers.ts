@@ -10,7 +10,7 @@ export async function createProfile(page: Page) {
 
 /** Open the S6 sandbox from the primary navigation. */
 export async function openSandbox(page: Page) {
-  await page.getByRole("link", { name: "Sandbox" }).click();
+  await page.getByRole("link", { name: "Sandbox", exact: true }).click();
   await expect(page.getByRole("heading", { name: /^Sandbox\b/ })).toBeVisible();
 }
 

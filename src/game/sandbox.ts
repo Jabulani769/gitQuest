@@ -45,6 +45,19 @@ export const SANDBOX_CHALLENGES: readonly SandboxChallenge[] = [
     ],
   },
   {
+    id: "branch-and-commit",
+    title: "Work on a branch",
+    goal: "Create a branch, commit on it, and return to main.",
+    briefing:
+      "A branch is a movable pointer to a commit, not a copy of the folder. You will commit on a branch, then switch back to main and see that main did not move.",
+    seedId: "basics",
+    hints: [
+      "Create and switch to a branch in one step.",
+      "A commit advances the branch you are on, not every branch.",
+      'Try: git switch -c feature, edit a file, git add <file>, git commit -m "Feature work", git switch main',
+    ],
+  },
+  {
     id: "merge-branch",
     title: "Merge a branch",
     goal: "Merge feature into main without losing either change.",
@@ -233,6 +246,29 @@ export function evaluateSandboxChallenge(
         { id: "clean", label: "Working tree is clean", passed: clean },
       ];
       break;
+    case "branch-and-commit": {
+      const otherBranch = [...state.branches.entries()].find(([name]) => name !== "main");
+      const otherCommitId = otherBranch?.[1];
+      const mainCommitId = state.branches.get("main");
+      checks = [
+        {
+          id: "branch",
+          label: "Created a branch",
+          passed: otherBranch !== undefined,
+        },
+        {
+          id: "commit",
+          label: "Committed on the branch",
+          passed: otherCommitId !== undefined && otherCommitId !== mainCommitId,
+        },
+        {
+          id: "back",
+          label: "Returned to main",
+          passed: state.head.type === "branch" && state.head.name === "main" && clean,
+        },
+      ];
+      break;
+    }
     case "merge-branch":
       checks = [
         {
@@ -284,6 +320,20 @@ export const SANDBOX_SKILL_RULES: Readonly<Record<string, readonly EvidenceRule[
       skill: "committing",
       dimension: "application",
       detail: "Committed a change in the sandbox",
+    },
+  ],
+  "branch-and-commit": [
+    {
+      checkId: "branch",
+      skill: "branching",
+      dimension: "application",
+      detail: "Created a branch",
+    },
+    {
+      checkId: "back",
+      skill: "branching",
+      dimension: "understanding",
+      detail: "Returned to main after committing elsewhere",
     },
   ],
   "merge-branch": [
