@@ -26,6 +26,28 @@ async function tabUntil(
   throw new Error(`Keyboard-only: never reached ${label} after 250 Tabs`);
 }
 
+test("theme chosen on first-run profile setup carries into headquarters", async ({ page }) => {
+  await page.goto("/#/");
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-theme", "dark");
+
+  await page.getByRole("button", { name: /switch to light theme/i }).click();
+  await expect(html).toHaveAttribute("data-theme", "light");
+
+  await page.getByLabel(/display name/i).fill("Ada");
+  await page.getByRole("button", { name: /start your first day/i }).click();
+  await expect(page.getByRole("link", { name: "Start mission" }).first()).toBeVisible();
+
+  // The choice survives the screen change and a reload (ui-preferences, not the save).
+  await expect(html).toHaveAttribute("data-theme", "light");
+  await expect(page.getByRole("button", { name: /switch to dark theme/i })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+});
+
 test("unsupported command shows an honest error and leaves state unchanged", async ({ page }) => {
   await createProfile(page);
   await openSandbox(page);

@@ -134,6 +134,12 @@ describe("Sandbox (S6)", () => {
     );
   });
 
+  it("tells the player that practice resets on reload", () => {
+    renderSandbox();
+
+    expect(screen.getByText("Practice resets on reload.")).toBeTruthy();
+  });
+
   it("shows the repository graph with branch labels and merge state", () => {
     const session = createSandboxSession({ seedId: "conflict" });
     renderSandbox({ session });

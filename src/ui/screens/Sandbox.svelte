@@ -392,6 +392,7 @@ function confirmReset() {
           On branch
           <strong>{status.branch ?? `detached at ${status.detachedCommitId ?? ""}`}</strong>
         </p>
+        <p class="muted fine">Practice resets on reload.</p>
         {#if session.repository.merge !== null}
           <div class="merge-banner">
             <span>Merging {session.repository.merge.source}</span>

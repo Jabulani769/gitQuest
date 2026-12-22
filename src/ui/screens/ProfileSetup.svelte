@@ -1,4 +1,5 @@
 <script lang="ts">
+import ThemeToggle from "../../components/ThemeToggle.svelte";
 import TopLevelNav from "../../components/TopNav.svelte";
 import {
   type CareerBadge,
@@ -357,6 +358,9 @@ function badgeStatusLabel(badge: CareerBadge): string {
   </div>
 {:else}
   <div class="page-shell">
+    <div class="theme-corner">
+      <ThemeToggle />
+    </div>
     <div class="page-center">
       <main class="card setup">
         <p class="setup-brand" aria-hidden="true">
@@ -422,6 +426,14 @@ function badgeStatusLabel(badge: CareerBadge): string {
 
 <style>
   /* --- First-run setup card (unchanged S1 layout) ----------------------- */
+  /* The theme toggle sits in the screen corner (TopNav is not rendered yet). */
+  .theme-corner {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 10;
+  }
+
   .setup {
     width: 100%;
     max-width: 560px;

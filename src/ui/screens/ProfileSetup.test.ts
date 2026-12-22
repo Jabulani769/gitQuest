@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/svelte";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createEmptyEvidence } from "../../game/mission01.ts";
 import { seedPulseRepository } from "../../git/seed.ts";
+import { THEME_STORAGE_KEY } from "../../ui/theme.ts";
 import ProfileSetup from "./ProfileSetup.svelte";
 
 const repository = seedPulseRepository();
@@ -129,5 +130,46 @@ describe("ProfileSetup (S1)", () => {
     await fireEvent.input(input, { target: { value: "x".repeat(31) } });
 
     expect(screen.getByRole("alert").textContent).toContain("at most 30 characters");
+  });
+
+  describe("theme toggle on first-run setup", () => {
+    beforeEach(() => {
+      localStorage.clear();
+      document.documentElement.dataset.theme = "dark";
+    });
+
+    function themeButton() {
+      return screen.getByRole("button", { name: /theme/i });
+    }
+
+    it("renders the toggle and flips data-theme, persisting the choice", async () => {
+      render(ProfileSetup, {
+        props: { initialProfile: null, onSubmit: vi.fn(), repository, evidence },
+      });
+
+      expect(themeButton().getAttribute("aria-pressed")).toBe("false");
+      expect(themeButton().getAttribute("aria-label")).toBe("Switch to light theme");
+
+      await fireEvent.click(themeButton());
+
+      expect(document.documentElement.dataset.theme).toBe("light");
+      expect(themeButton().getAttribute("aria-pressed")).toBe("true");
+      expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe(JSON.stringify({ theme: "light" }));
+    });
+
+    it("restores the stored choice after remount", async () => {
+      const first = render(ProfileSetup, {
+        props: { initialProfile: null, onSubmit: vi.fn(), repository, evidence },
+      });
+      await fireEvent.click(themeButton());
+      first.unmount();
+
+      render(ProfileSetup, {
+        props: { initialProfile: null, onSubmit: vi.fn(), repository, evidence },
+      });
+
+      expect(themeButton().getAttribute("aria-pressed")).toBe("true");
+      expect(themeButton().getAttribute("aria-label")).toBe("Switch to dark theme");
+    });
   });
 });
