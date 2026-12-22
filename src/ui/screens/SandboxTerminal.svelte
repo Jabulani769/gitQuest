@@ -325,10 +325,6 @@ function handleKeydown(event: KeyboardEvent) {
     outline: none;
   }
 
-  .prompt-line:focus-within {
-    box-shadow: 0 0 0 2px rgb(91 95 239 / 0.25);
-  }
-
   .sr-only {
     position: absolute;
     width: 1px;
