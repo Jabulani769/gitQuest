@@ -248,7 +248,7 @@ function handleSandboxEditFile(path: string, contents: string) {
     onHintUsed={handleHintUsed}
   />
 {:else if route === "/debrief"}
-  <MissionDebrief {repository} {evidence} />
+  <MissionDebrief {profile} {repository} {evidence} />
 {:else if route === "/sandbox"}
   <Sandbox
     {profile}

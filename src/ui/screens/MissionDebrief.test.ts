@@ -13,6 +13,8 @@ import { seedPulseRepository } from "../../git/seed.ts";
 import type { RepositoryState } from "../../git/types.ts";
 import MissionDebrief from "./MissionDebrief.svelte";
 
+const PROFILE = { name: "Ada", color: "indigo" };
+
 function committedRepo(): { repository: RepositoryState; evidence: Mission01Evidence } {
   const seeded = seedPulseRepository();
   const edited = writeFile(
@@ -34,7 +36,7 @@ describe("MissionDebrief (S5)", () => {
     const { repository, evidence } = committedRepo();
     const withStatus = recordGitStatus(evidence, false);
 
-    render(MissionDebrief, { props: { repository, evidence: withStatus } });
+    render(MissionDebrief, { props: { profile: PROFILE, repository, evidence: withStatus } });
 
     expect(screen.getByText(/Success/).textContent).toContain("Success");
     expect(screen.getByRole("heading", { name: "Heading shipped" })).toBeTruthy();
@@ -46,7 +48,11 @@ describe("MissionDebrief (S5)", () => {
 
   it("never renders a commit chip when no player commit exists", () => {
     render(MissionDebrief, {
-      props: { repository: seedPulseRepository(), evidence: createEmptyEvidence() },
+      props: {
+        profile: PROFILE,
+        repository: seedPulseRepository(),
+        evidence: createEmptyEvidence(),
+      },
     });
 
     expect(screen.getByRole("heading", { name: "Almost there" })).toBeTruthy();
@@ -61,7 +67,7 @@ describe("MissionDebrief (S5)", () => {
   it("shows the commit chip but stays incomplete until git status has been run", () => {
     const { repository, evidence } = committedRepo();
 
-    render(MissionDebrief, { props: { repository, evidence } });
+    render(MissionDebrief, { props: { profile: PROFILE, repository, evidence } });
 
     expect(screen.getByRole("heading", { name: "Almost there" })).toBeTruthy();
     expect(document.body.textContent).toContain("Update homepage heading");

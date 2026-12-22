@@ -1,47 +1,71 @@
 <script lang="ts">
+import TopNav from "../../components/TopNav.svelte";
 import { evaluateMission01, type Mission01Evidence } from "../../game/mission01.ts";
+import type { PlayerProfile } from "../../game/persistence.ts";
 import type { RepositoryState } from "../../git/types.ts";
 
 interface Props {
+  profile: PlayerProfile;
   repository: RepositoryState;
   evidence: Mission01Evidence;
 }
 
-let { repository, evidence }: Props = $props();
+let { profile, repository, evidence }: Props = $props();
 
 const evaluation = $derived(evaluateMission01(repository, evidence));
 const commits = $derived([...repository.commits.values()].reverse());
+const passedChecks = $derived(evaluation.checks.filter((check) => check.passed).length);
 </script>
 
-<div class="page-shell">
-  <div class="page-center">
-    <main class="card debrief">
-      <header class="debrief-head">
-        <span
-          class={["outcome-icon", !evaluation.complete && "failed"]}
-          aria-hidden="true"
-        >
-          {evaluation.complete ? "✓" : "!"}
-        </span>
-        <div>
-          <p class="eyebrow">
-            Mission 01 · {evaluation.complete ? "Success" : "Not yet"}
-          </p>
-          <h1>{evaluation.complete ? "Heading shipped" : "Almost there"}</h1>
-        </div>
-      </header>
-      <p class="muted lede">
-        {evaluation.complete
-          ? "Your first contribution is in the Pulse history."
-          : "Something is still missing — check the list below, then try again in the workspace. Nothing is lost."}
-      </p>
+<TopNav {profile} />
 
-      <section class="evidence" aria-label="Evidence from your repository">
-        <h2>What your repository shows</h2>
+<main class="workspace">
+  <div class="workspace-head">
+    <h1 class="breadcrumb">Debrief <span>/ Mission 01 · First commit</span></h1>
+    <span class={["outcome-chip", evaluation.complete ? "success" : "pending"]}>
+      {evaluation.complete ? "Success" : "Not yet"}
+    </span>
+  </div>
+
+  <div class="grid">
+    <div class="middle">
+      <section class="panel outcome" aria-label="Mission outcome">
+        <div class="outcome-head">
+          <span class={["outcome-icon", !evaluation.complete && "failed"]} aria-hidden="true">
+            {evaluation.complete ? "✓" : "!"}
+          </span>
+          <div>
+            <p class="eyebrow">Mission 01 · First commit</p>
+            <h2 class="outcome-title">
+              {evaluation.complete ? "Heading shipped" : "Almost there"}
+            </h2>
+          </div>
+        </div>
+        <p class="muted lede">
+          {evaluation.complete
+            ? "Your first contribution is in the Pulse history."
+            : "Something is still missing — check the list below, then try again in the workspace. Nothing is lost."}
+        </p>
+        <div class="actions">
+          {#if evaluation.complete}
+            <a class="btn btn-primary" href="#/hq">Continue</a>
+            <a class="btn btn-secondary" href="#/hq">Back to HQ</a>
+          {:else}
+            <a class="btn btn-primary" href="#/workspace">Try again</a>
+            <a class="btn btn-secondary" href="#/hq">Back to HQ</a>
+          {/if}
+        </div>
+      </section>
+
+      <section class="panel evidence" aria-label="Evidence from your repository">
+        <div class="panel-head">
+          <h2>What your repository shows</h2>
+          <span class="panel-meta">{passedChecks} of {evaluation.checks.length} checks</span>
+        </div>
         <ul>
           {#each evaluation.checks as check (check.id)}
-            <li class={check.passed ? "passed" : undefined}>
-              <span aria-hidden="true">{check.passed ? "✓" : "✗"}</span>
+            <li class={check.passed ? "passed" : ""}>
+              <span class="check-icon" aria-hidden="true">{check.passed ? "✓" : "✗"}</span>
               {check.label}
               <span class="sr-only">{check.passed ? "(done)" : "(not yet)"}</span>
             </li>
@@ -53,48 +77,155 @@ const commits = $derived([...repository.commits.values()].reverse());
             <span class="mono">{evaluation.playerCommit.id.slice(0, 7)}</span>
           </p>
         {/if}
-        <ol class="mini-graph" aria-label="Commit history">
+      </section>
+    </div>
+
+    <aside class="right" aria-label="History and assessment">
+      <section class="panel graph" aria-label="Commit history">
+        <h2>Commit history</h2>
+        <ol class="graph-list">
           {#each commits as commit (commit.id)}
-            <li class={commit.id === evaluation.playerCommit?.id ? "player" : undefined}>
-              {commit.message} <span class="mono muted">{commit.id.slice(0, 7)}</span>
+            <li>
+              <span class={["dot", commit.id === evaluation.playerCommit?.id && "player"]} aria-hidden="true"></span>
+              <span class="graph-text">
+                <span class="graph-message">{commit.message}</span>
+                <span class="muted graph-meta">
+                  {commit.id.slice(0, 7)}
+                  {#each [...repository.branches.entries()].filter(([, id]) => id === commit.id) as [branch] (branch)}
+                    <span class="branch-label">{branch}</span>
+                  {/each}
+                </span>
+              </span>
             </li>
           {/each}
         </ol>
       </section>
 
       {#if evaluation.assistanceUsed}
-        <p class="muted assistance">
-          You used a hint or a guided command this time — that's fine. Next time, try
-          it on your own.
-        </p>
+        <section class="panel" aria-label="Assistance used">
+          <h2>Assistance</h2>
+          <p class="muted note">
+            You used a hint or a guided command this time — that's fine. Next time, try it on
+            your own.
+          </p>
+        </section>
       {/if}
 
-      <p class="muted fine">Shown from your saved repository, not from the screen.</p>
-
-      <div class="actions">
-        {#if evaluation.complete}
-          <a class="btn btn-primary" href="#/hq">Continue</a>
-          <a class="btn btn-secondary" href="#/hq">Back to HQ</a>
-        {:else}
-          <a class="btn btn-primary" href="#/workspace">Try again</a>
-          <a class="btn btn-secondary" href="#/hq">Back to HQ</a>
-        {/if}
-      </div>
-    </main>
+      <section class="panel" aria-label="How this was assessed">
+        <h2>How this was assessed</h2>
+        <p class="muted note">
+          Shown from your saved repository, not from the screen. Completion is not mastery:
+          the evidence list reflects what the repository actually contains.
+        </p>
+      </section>
+    </aside>
   </div>
-</div>
+</main>
 
 <style>
-  .debrief {
-    width: 100%;
-    max-width: 720px;
-    padding: var(--space-6);
+  .workspace {
+    padding: 18px 28px 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-height: calc(100dvh - 62px);
   }
 
-  .debrief-head {
+  .workspace-head {
     display: flex;
     align-items: center;
-    gap: var(--space-4);
+    gap: 20px;
+    flex-wrap: wrap;
+    padding: 2px 2px 16px;
+  }
+
+  .breadcrumb {
+    font-family: var(--font-heading);
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    margin: 0;
+  }
+
+  .breadcrumb span {
+    color: var(--muted);
+    font-weight: 500;
+  }
+
+  .outcome-chip {
+    margin-left: auto;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    border: 1px solid var(--border);
+    background: var(--evidence-bg);
+    color: var(--muted);
+  }
+
+  .outcome-chip.success {
+    background: var(--chip-bg);
+    color: var(--chip-text);
+    border-color: transparent;
+  }
+
+  .outcome-chip.pending {
+    background: var(--warning-bg);
+    color: var(--v2-amber);
+    border-color: var(--v2-amber);
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 18px;
+    align-items: start;
+  }
+
+  .middle,
+  .right {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    min-width: 0;
+  }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: var(--v2-shadow);
+  }
+
+  .panel h2 {
+    font-family: var(--font-body);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 12px;
+  }
+
+  .panel-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .panel-meta {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .outcome-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
   }
 
   .outcome-icon {
@@ -121,33 +252,26 @@ const commits = $derived([...repository.commits.values()].reverse());
     margin: 0;
   }
 
-  h1 {
+  .panel .outcome-title {
     font-family: var(--font-heading);
-    font-size: 32px;
+    font-size: 30px;
     line-height: 1.15;
-    margin: var(--space-1) 0 0;
+    letter-spacing: -0.01em;
+    margin: 2px 0 0;
+    text-transform: none;
+    color: var(--text);
   }
 
   .lede {
-    margin: var(--space-4) 0 0;
+    margin: 14px 0 0;
+    font-size: 15px;
   }
 
-  .evidence {
-    background: var(--evidence-bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: var(--space-4) var(--space-5);
-    margin-top: var(--space-4);
-  }
-
-  .evidence h2 {
-    font-family: var(--font-body);
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--muted);
-    margin: 0 0 var(--space-3);
+  .actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 18px;
+    flex-wrap: wrap;
   }
 
   .evidence ul {
@@ -156,14 +280,15 @@ const commits = $derived([...repository.commits.values()].reverse());
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: 8px;
   }
 
   .evidence li {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 8px;
     color: var(--muted);
+    font-size: 14px;
   }
 
   .evidence li.passed {
@@ -171,17 +296,36 @@ const commits = $derived([...repository.commits.values()].reverse());
     font-weight: 600;
   }
 
+  .check-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border-strong);
+    font-family: var(--font-code);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .evidence li.passed .check-icon {
+    border-color: var(--v2-mint);
+    color: var(--v2-mint);
+  }
+
   .commit-chip {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin: var(--space-4) 0 0;
-    background: var(--surface);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    padding: 10px 14px;
+    margin: 14px 0 0;
+    background: var(--v2-editor-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
     font-weight: 600;
-    font-size: 14px;
+    font-size: 13px;
   }
 
   .commit-chip::before {
@@ -193,61 +337,76 @@ const commits = $derived([...repository.commits.values()].reverse());
     background: var(--primary);
   }
 
-  .mini-graph {
-    list-style: none;
-    margin: var(--space-4) 0 0;
-    padding: 0 0 0 var(--space-4);
-    border-left: 2px solid var(--border-strong);
+  .mono {
+    font-family: var(--font-code);
+    font-size: 12px;
     color: var(--muted);
-    font-size: 13px;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
   }
 
-  .mini-graph li {
+  .graph-list {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 0 6px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .graph-list li {
+    display: flex;
+    gap: 12px;
+    padding: 8px 0 8px 18px;
+    border-left: 2px solid var(--border-strong);
     position: relative;
   }
 
-  .mini-graph li::before {
-    content: "";
+  .dot {
     position: absolute;
-    left: calc(-1 * var(--space-4) - 6px);
-    top: 7px;
-    width: 8px;
-    height: 8px;
+    left: -6px;
+    top: 14px;
+    width: 10px;
+    height: 10px;
     border-radius: 999px;
     background: var(--border-strong);
   }
 
-  .mini-graph li:first-child::before {
-    background: var(--border-strong);
+  .dot.player {
+    background: var(--v2-mint);
   }
 
-  .mini-graph li.player::before {
-    background: var(--primary);
+  .graph-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
   }
 
-  .mono {
-    font-family: var(--font-code);
-    font-size: 12px;
-  }
-
-  .assistance {
-    margin: var(--space-3) 0 0;
+  .graph-message {
+    font-weight: 600;
     font-size: 14px;
   }
 
-  .fine {
-    margin: var(--space-4) 0 0;
+  .graph-meta {
+    font-family: var(--font-code);
     font-size: 12px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
-  .actions {
-    display: flex;
-    gap: var(--space-3);
-    margin-top: var(--space-4);
-    flex-wrap: wrap;
+  .branch-label {
+    background: var(--v2-primary-soft);
+    color: #ffffff;
+    border-radius: 999px;
+    padding: 1px 8px;
+    font-family: var(--font-body);
+    font-weight: 600;
+  }
+
+  .note {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
   }
 
   .sr-only {
@@ -259,28 +418,29 @@ const commits = $derived([...repository.commits.values()].reverse());
     white-space: nowrap;
   }
 
+  @media (max-width: 1000px) {
+    .grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
   @media (max-width: 600px) {
-    .debrief {
-      padding: var(--space-5);
+    .workspace {
+      padding: 14px;
     }
 
-    .debrief-head {
-      align-items: flex-start;
-      gap: var(--space-3);
+    .breadcrumb {
+      font-size: 20px;
+    }
+
+    .panel .outcome-title {
+      font-size: 24px;
     }
 
     .outcome-icon {
       width: 42px;
       height: 42px;
       font-size: 20px;
-    }
-
-    h1 {
-      font-size: 26px;
-    }
-
-    .evidence {
-      padding: var(--space-3) var(--space-4);
     }
   }
 </style>
