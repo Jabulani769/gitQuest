@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onDestroy, onMount, tick } from "svelte";
+import InfoModal from "../../components/InfoModal.svelte";
 import TopNav from "../../components/TopNav.svelte";
 import {
   evaluateMission01,
@@ -62,6 +63,21 @@ let selectedPath = $state(MISSION_FILE);
 let draft = $state(repository.workingTree.get(MISSION_FILE) ?? "");
 let commitMessage = $state(SUGGESTED_COMMIT_MESSAGE);
 let hintText = $state<string | null>(null);
+
+// Merge conflicts are a "what just happened" moment: explain once per merge.
+let conflictOpen = $state(false);
+let announcedConflict: string | null = null;
+$effect(() => {
+  const merge = repository.merge;
+  if (merge === null) {
+    announcedConflict = null;
+    return;
+  }
+  if (merge.conflicts.length > 0 && announcedConflict !== merge.source) {
+    announcedConflict = merge.source;
+    conflictOpen = true;
+  }
+});
 
 const draftLines = $derived(draft.split("\n"));
 
@@ -695,6 +711,29 @@ function submitTerminal(event: SubmitEvent) {
       </div>
     {/each}
   </div>
+
+  <InfoModal
+    open={conflictOpen}
+    title="Merge conflict"
+    paragraphs={[
+      `git merge ${repository.merge?.source ?? ""} stopped because both branches changed the same lines. The file now contains markers:`,
+    ]}
+    codeLines={[
+      "<<<<<<< HEAD",
+      "your branch's version",
+      "=======",
+      `${repository.merge?.source ?? "incoming"} version`,
+      `>>>>>>> ${repository.merge?.source ?? ""}`,
+    ]}
+    notes={[
+      "Edit the file and keep the final text you want.",
+      "Delete the marker lines, save, then stage the file.",
+      'Then run git commit -m "Resolve conflict" to finish the merge.',
+    ]}
+    primaryLabel="Got it"
+    onPrimary={() => (conflictOpen = false)}
+    onClose={() => (conflictOpen = false)}
+  />
 </main>
 
 <style>

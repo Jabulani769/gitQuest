@@ -30,10 +30,17 @@ test("sandbox conflict resolution: a merge mistake is recoverable", async ({ pag
   await createProfile(page);
   await openSandbox(page);
   await page.getByRole("button", { name: /Resolve a conflict/ }).click();
+  // Complex challenges brief the player before the terminal.
+  await expect(page.getByRole("dialog", { name: "Resolve a conflict" })).toBeVisible();
+  await page.getByRole("button", { name: "Start practicing" }).click();
 
   await runCommand(page, "git merge feature");
   await expect(page.getByRole("log")).toContainText("CONFLICT");
   await expect(page.locator(".merge-banner")).toContainText("Merging feature");
+
+  // The conflict itself is explained in a modal exactly once.
+  await expect(page.getByRole("dialog", { name: "Merge conflict" })).toBeVisible();
+  await page.getByRole("button", { name: "Got it" }).click();
 
   await runCommand(page, "git status");
   await expect(page.getByRole("log")).toContainText("You have unmerged paths.");

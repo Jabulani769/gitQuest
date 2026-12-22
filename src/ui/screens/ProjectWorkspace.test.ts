@@ -218,4 +218,19 @@ describe("ProjectWorkspace (S4)", () => {
     expect(screen.getByText("Initial project")).toBeTruthy();
     expect(screen.getByText(/main · HEAD/)).toBeTruthy();
   });
+
+  it("explains a merge conflict in a modal when one is in progress", async () => {
+    const conflicted = {
+      ...seedPulseRepository(),
+      merge: {
+        source: "feature",
+        sourceCommitId: "f000001",
+        baseCommitId: "a1b2c3d",
+        conflicts: ["README.md"],
+      },
+    };
+    renderWorkspace(conflicted);
+
+    expect(await screen.findByRole("dialog", { name: "Merge conflict" })).toBeTruthy();
+  });
 });

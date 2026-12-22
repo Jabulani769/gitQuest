@@ -1,4 +1,5 @@
 <script lang="ts">
+import InfoModal from "../../components/InfoModal.svelte";
 import TopNav from "../../components/TopNav.svelte";
 import type { PlayerProfile } from "../../game/persistence.ts";
 import {
@@ -104,6 +105,29 @@ function changeNote(path: string): string {
   return entry.staged ? "staged" : "modified";
 }
 
+// Briefings and conflict explanations -------------------------------------
+let briefingOpen = $state(false);
+let briefingFor = $state<string | null>(null);
+const briefingChallenge = $derived(
+  briefingFor === null ? undefined : getSandboxChallenge(briefingFor),
+);
+let conflictOpen = $state(false);
+// Non-reactive on purpose: remembers the merge already explained.
+let announcedConflict: string | null = null;
+
+// A conflict is a "what just happened" moment: explain it once per merge.
+$effect(() => {
+  const merge = session.repository.merge;
+  if (merge === null) {
+    announcedConflict = null;
+    return;
+  }
+  if (merge.conflicts.length > 0 && announcedConflict !== merge.source) {
+    announcedConflict = merge.source;
+    conflictOpen = true;
+  }
+});
+
 // Terminal ---------------------------------------------------------------
 // The transcript lives inside SandboxTerminal; bumping the key clears it.
 let terminalKey = $state(0);
@@ -117,6 +141,14 @@ function clearWorkspace() {
 function selectChallenge(challengeId: string) {
   onSelectChallenge(challengeId);
   clearWorkspace();
+  // Complex starting states get a short briefing before the terminal.
+  briefingFor = getSandboxChallenge(challengeId)?.briefing === undefined ? null : challengeId;
+  briefingOpen = briefingFor !== null;
+}
+
+function showBriefing() {
+  briefingFor = session.challengeId;
+  briefingOpen = briefingFor !== null;
 }
 
 // File editor ------------------------------------------------------------
@@ -184,7 +216,14 @@ function confirmReset() {
     <!-- Left: challenge list, hints, progress -->
     <aside class="side" aria-label="Challenges and hints">
       <section class="panel">
-        <h2>Challenges</h2>
+        <div class="panel-head">
+          <h2>Challenges</h2>
+          {#if challenge?.briefing !== undefined}
+            <button type="button" class="btn btn-secondary hint-btn" onclick={showBriefing}>
+              Brief
+            </button>
+          {/if}
+        </div>
         <ul class="files">
           {#each SANDBOX_CHALLENGES as item, i (item.id)}
             <li>
@@ -406,6 +445,40 @@ function confirmReset() {
       </section>
     </aside>
   </div>
+
+  <InfoModal
+    open={briefingOpen}
+    title={briefingChallenge?.title ?? "Challenge briefing"}
+    paragraphs={briefingChallenge === undefined
+      ? []
+      : [briefingChallenge.briefing ?? briefingChallenge.goal, `Goal: ${briefingChallenge.goal}`]}
+    primaryLabel="Start practicing"
+    onPrimary={() => (briefingOpen = false)}
+    onClose={() => (briefingOpen = false)}
+  />
+
+  <InfoModal
+    open={conflictOpen}
+    title="Merge conflict"
+    paragraphs={[
+      `git merge ${session.repository.merge?.source ?? ""} stopped because both branches changed the same lines. The file now contains markers:`,
+    ]}
+    codeLines={[
+      "<<<<<<< HEAD",
+      "your branch's version",
+      "=======",
+      `${session.repository.merge?.source ?? "incoming"} version`,
+      `>>>>>>> ${session.repository.merge?.source ?? ""}`,
+    ]}
+    notes={[
+      "Edit the file and keep the final text you want.",
+      "Delete the marker lines, save, then stage the file.",
+      'Then run git commit -m "Resolve conflict" to finish the merge.',
+    ]}
+    primaryLabel="Got it"
+    onPrimary={() => (conflictOpen = false)}
+    onClose={() => (conflictOpen = false)}
+  />
 </main>
 
 <style>

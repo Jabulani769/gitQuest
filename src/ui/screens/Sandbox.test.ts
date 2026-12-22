@@ -151,6 +151,35 @@ describe("Sandbox (S6)", () => {
     expect(screen.getByText("Working tree is clean")).toBeTruthy();
   });
 
+  it("briefs a complex challenge and closes on start", async () => {
+    renderSandbox();
+
+    await fireEvent.click(screen.getByRole("button", { name: /Merge a branch/ }));
+
+    const dialog = screen.getByRole("dialog", { name: "Merge a branch" });
+    expect(dialog.textContent).toContain("fast-forward is impossible");
+    await fireEvent.click(screen.getByRole("button", { name: "Start practicing" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("does not interrupt a self-explanatory challenge with a briefing", async () => {
+    renderSandbox();
+
+    await fireEvent.click(screen.getByRole("button", { name: /Make a commit/ }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("explains a merge conflict when one happens", async () => {
+    const session = createSandboxSession({ challengeId: "resolve-conflict" });
+    const merged = executeGitCommand(session.repository, "git merge feature");
+    renderSandbox({ session: { ...session, repository: merged.state } });
+
+    expect(await screen.findByRole("dialog", { name: "Merge conflict" })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("shows skill evidence demonstrated in the sandbox", () => {
     const session = createSandboxSession({ challengeId: "merge-branch" });
     const merged = executeGitCommand(session.repository, "git merge feature", {

@@ -21,6 +21,12 @@ export interface SandboxChallenge {
   readonly title: string;
   /** One short player-facing sentence. */
   readonly goal: string;
+  /**
+   * Situation briefing shown in a modal before a challenge whose starting
+   * state needs explaining (what happened / what to do). Omitted when the
+   * goal is self-explanatory.
+   */
+  readonly briefing?: string;
   readonly seedId: SandboxSeedId;
   /** Layered hints (docs/03 §6): nudge, concept, command. */
   readonly hints: readonly string[];
@@ -42,6 +48,8 @@ export const SANDBOX_CHALLENGES: readonly SandboxChallenge[] = [
     id: "merge-branch",
     title: "Merge a branch",
     goal: "Merge feature into main without losing either change.",
+    briefing:
+      "main and feature both moved since they split: main added main.txt, feature added feature.txt. A fast-forward is impossible, so Git will combine both histories into a merge commit.",
     seedId: "branches",
     hints: [
       "main and feature both moved: check the commit graph.",
@@ -53,6 +61,8 @@ export const SANDBOX_CHALLENGES: readonly SandboxChallenge[] = [
     id: "resolve-conflict",
     title: "Resolve a conflict",
     goal: "Merge feature, resolve the conflict, and commit the result.",
+    briefing:
+      "main and feature edited the same lines of README.md. When you merge, Git stops rather than guessing and writes conflict markers into the file. You choose the final text, then finish the merge.",
     seedId: "conflict",
     hints: [
       "The merge stopped: status shows unmerged paths.",
