@@ -182,6 +182,22 @@ export const MISSION01_HINTS: Readonly<Record<Exclude<Mission01Step, "done">, st
   verify: "Run git status in the terminal to check the tree is clean.",
 };
 
+/** Guided terminal commands for Mission 01, in the order the steps need them. */
+export const MISSION01_GUIDED_CHIPS: readonly string[] = [
+  "git status",
+  "git add index.html",
+  `git commit -m "${SUGGESTED_COMMIT_MESSAGE}"`,
+];
+
+/** Maya's line for each Mission 01 step. */
+export const MISSION01_MAYA_MESSAGES: Readonly<Record<Mission01Step, string>> = {
+  edit: "Pulse is already a Git repository - set up before you joined. Change the placeholder heading in index.html to the text I gave you.",
+  stage: "That looks right. Stage index.html when you're ready.",
+  commit: "Now commit the staged change so it joins our history.",
+  verify: "Last step: run git status in the terminal and check we're clean.",
+  done: "That's your first contribution. Open the debrief when you're ready.",
+};
+
 /** How Mission 01 checks map to demonstrated skill (docs/03 §3). */
 export const MISSION01_SKILL_RULES: readonly EvidenceRule[] = [
   {

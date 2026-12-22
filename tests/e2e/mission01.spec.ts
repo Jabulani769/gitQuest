@@ -1,45 +1,56 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { createProfile } from "./helpers.ts";
 
 const TARGET_HEADING = "Pulse — Your Work, Connected.";
 
-test("new player completes Mission 01 end to end and survives reload", async ({ page }) => {
-  await createProfile(page);
-
+async function startMission(page: Page) {
   await page.getByRole("link", { name: "Start mission" }).click();
   await expect(page.getByText(TARGET_HEADING).first()).toBeVisible();
   await page.getByRole("link", { name: "Start mission" }).click();
+  await expect(page.getByRole("heading", { name: /^Sandbox\b/ })).toBeVisible();
+}
 
-  // Desktop workspace fits the viewport: the page itself does not scroll.
-  await expect
-    .poll(() =>
-      page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1),
-    )
-    .toBe(true);
+/** Replace the first editor line whose contents include `contains`. */
+async function editLine(page: Page, contains: string, value: string) {
+  const lines = page.locator(".line-input");
+  const count = await lines.count();
+  for (let i = 0; i < count; i++) {
+    const input = lines.nth(i);
+    if ((await input.inputValue()).includes(contains)) {
+      await input.fill(value);
+      return;
+    }
+  }
+  throw new Error(`No editor line contains ${contains}`);
+}
 
-  const headingLine = page.getByRole("textbox", { name: "Line 10" });
-  await expect(headingLine).toHaveValue(/Welcome to Pulse/);
-  await headingLine.fill(`      <h1>${TARGET_HEADING}</h1>`);
+test("new player completes Mission 01 end to end and survives reload", async ({ page }) => {
+  await createProfile(page);
+  await startMission(page);
 
-  // Changed line is marked with a gutter dot; clicking reveals before/after.
-  await page.getByRole("button", { name: "Show change on line 10" }).click();
-  await expect(page.locator(".reveal-removed")).toContainText("Welcome to Pulse");
-  await expect(page.locator(".reveal-added")).toContainText(TARGET_HEADING);
+  // The career mission now runs in the sandbox page, on the persisted repo.
+  await editLine(page, "Welcome to Pulse", `<h1>${TARGET_HEADING}</h1>`);
+
+  // Changed line is marked with a gutter dot; clicking shows the before line.
+  await page
+    .getByRole("button", { name: /Show change on line \d+/ })
+    .first()
+    .click();
+  await expect(page.locator(".line-row.preview")).toContainText("Welcome to Pulse");
 
   await expect(page.getByText("Changes (1)")).toBeVisible();
   await page.getByRole("button", { name: /stage index\.html/i }).click();
   await expect(page.getByText("Staged (1)")).toBeVisible();
 
   await page.getByRole("button", { name: "Commit", exact: true }).click();
-  await expect(page.getByText(/Now verify with git status/)).toBeVisible();
+  await expect(page.getByText(/Committed\. Verify with git status/)).toBeVisible();
 
   await page.getByLabel(/terminal command/i).fill("git status");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("log")).toContainText("nothing to commit, working tree clean");
 
-  // Completion is announced by a corner toast (auto-dismisses; pill persists).
-  await expect(page.getByText(/Mission 01 complete\./)).toBeVisible();
-  await page.locator(".toast").getByRole("link", { name: "View debrief" }).click();
+  await expect(page.getByText("Mission complete.")).toBeVisible();
+  await page.getByRole("link", { name: "View debrief" }).first().click();
   await expect(page.getByRole("heading", { name: "Heading shipped" })).toBeVisible();
   await expect(page.locator(".commit-chip")).toContainText("Update homepage heading");
 
@@ -84,12 +95,12 @@ test("theme toggle flips data-theme, works from the keyboard, and persists acros
 
 test("mid-mission edits persist across reload", async ({ page }) => {
   await createProfile(page);
-  await page.getByRole("link", { name: "Start mission" }).click();
-  await page.getByRole("link", { name: "Start mission" }).click();
+  await startMission(page);
 
-  const headingLine = page.getByRole("textbox", { name: "Line 10" });
-  await headingLine.fill(`      <h1>${TARGET_HEADING}</h1>`);
+  await editLine(page, "Welcome to Pulse", `<h1>${TARGET_HEADING}</h1>`);
 
+  // The sandbox session is disposable, but the career mission resumes after a
+  // reload with the saved repository.
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Line 10" })).toHaveValue(
     new RegExp(TARGET_HEADING.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),

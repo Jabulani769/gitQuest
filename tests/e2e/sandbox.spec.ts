@@ -5,21 +5,22 @@ test("sandbox happy path: edit, stage, commit, and complete a challenge", async 
   await createProfile(page);
   await openSandbox(page);
 
-  await page.getByRole("button", { name: /Make a commit/ }).click();
+  await page.getByRole("button", { name: /Work on a branch/ }).click();
+  await page.getByRole("button", { name: "Start practicing" }).click();
   await expect(page.getByText("Challenge complete.")).toHaveCount(0);
 
   await page.getByRole("button", { name: "README.md", exact: true }).click();
-  await page.getByLabel(/file contents/i).fill("# Pulse\n\nSandbox edit.\n");
-  await page.getByRole("button", { name: "Save file" }).click();
+  await page.getByRole("textbox", { name: "Line 3" }).fill("Sandbox edit.");
 
+  await runCommand(page, "git switch -c feature");
   await runCommand(page, "git status");
   await expect(page.getByRole("log")).toContainText("modified: README.md");
 
   await runCommand(page, "git add README.md");
   await runCommand(page, 'git commit -m "Sandbox edit"');
+  await runCommand(page, "git switch main");
 
   await expect(page.getByText("Challenge complete.")).toBeVisible();
-  await expect(page.getByRole("log")).toContainText("[main");
 
   // The sandbox never advances the career mission.
   await page.getByRole("link", { name: "Northstar Labs headquarters" }).click();
@@ -45,10 +46,17 @@ test("sandbox conflict resolution: a merge mistake is recoverable", async ({ pag
   await runCommand(page, "git status");
   await expect(page.getByRole("log")).toContainText("You have unmerged paths.");
 
-  // Resolve: edit the marker file, stage it, conclude the merge.
+  // Resolve: clear the conflict markers in the line editor, then stage.
   await page.getByRole("button", { name: "README.md", exact: true }).click();
-  await page.getByLabel(/file contents/i).fill("# Pulse\n\nResolved notes.\n");
-  await page.getByRole("button", { name: "Save file" }).click();
+  const lines = page.locator(".line-input");
+  const count = await lines.count();
+  for (let i = 0; i < count; i++) {
+    const input = lines.nth(i);
+    const value = await input.inputValue();
+    if (value.startsWith("<<<<<<<") || value === "=======" || value.startsWith(">>>>>>>")) {
+      await input.fill("");
+    }
+  }
 
   await runCommand(page, "git add README.md");
   await runCommand(page, "git status");
@@ -61,11 +69,11 @@ test("sandbox conflict resolution: a merge mistake is recoverable", async ({ pag
 test("sandbox reset discards work only after confirmation", async ({ page }) => {
   await createProfile(page);
   await openSandbox(page);
-  await page.getByRole("button", { name: /Make a commit/ }).click();
+  await page.getByRole("button", { name: /What changed\?/ }).click();
+  await page.getByRole("button", { name: "Start practicing" }).click();
 
   await page.getByRole("button", { name: "README.md", exact: true }).click();
-  await page.getByLabel(/file contents/i).fill("# Temporary\n");
-  await page.getByRole("button", { name: "Save file" }).click();
+  await page.getByRole("textbox", { name: "Line 1" }).fill("# Temporary");
   await runCommand(page, "git add README.md");
   await runCommand(page, 'git commit -m "Temporary work"');
   await expect(page.getByText("Temporary work").first()).toBeVisible();

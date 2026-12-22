@@ -50,10 +50,10 @@ Resolve these during design and prototyping:
 
 Do not decide these without inspecting the eventual repository and validating requirements. Items already decided are marked as such and are not open:
 - Frontend framework - decided: Svelte 5 + Vite (ADR 0002).
-- Backend framework.
-- Database.
-- Authentication provider.
-- Hosting and deployment.
+- Backend framework - decided: Supabase (managed Postgres + Auth) for progress monitoring (ADR 0003).
+- Database - decided: Supabase Postgres (ADR 0003).
+- Authentication provider - decided: Supabase anonymous sign-in for the MVP (ADR 0003).
+- Hosting and deployment - decided: Vercel (https://gitkwest.vercel.app).
 - Job/worker infrastructure.
 - Real-Git sandbox technology.
 - Terminal implementation.

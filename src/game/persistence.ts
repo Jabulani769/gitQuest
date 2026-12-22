@@ -42,6 +42,8 @@ export interface LoadedAppState {
   readonly repository: RepositoryState;
   readonly evidence: Mission01Evidence;
   readonly skillEvidence: EvidenceLog;
+  /** Sandbox challenge ids the player has completed (mission path progress). */
+  readonly sandboxCompleted: readonly string[];
 }
 
 function toPairs(map: FileMap): SerializedPairs {
@@ -53,15 +55,17 @@ function toMap(pairs: SerializedPairs): FileMap {
 }
 
 /**
- * Serialize profile + repository + mission evidence + skill evidence to a
- * versioned JSON string. `skillEvidence` was added after v1 shipped; it is
- * optional so older saves and callers keep working (missing = empty log).
+ * Serialize profile + repository + mission evidence + skill evidence + sandbox
+ * completions to a versioned JSON string. `skillEvidence` and `sandboxCompleted`
+ * were added after v1 shipped; they are optional so older saves and callers keep
+ * working (missing = empty).
  */
 export function serializeAppState(
   profile: PlayerProfile | null,
   repository: RepositoryState,
   evidence: Mission01Evidence,
   skillEvidence: EvidenceLog = createEvidenceLog(),
+  sandboxCompleted: readonly string[] = [],
 ): string {
   const serializedRepository: SerializedRepository = {
     commits: [...repository.commits.values()].map((commit) => ({
@@ -84,6 +88,7 @@ export function serializeAppState(
     repository: serializedRepository,
     evidence,
     skillEvidence,
+    sandboxCompleted,
   });
 }
 
@@ -119,6 +124,17 @@ function requireBool(value: unknown, field: string): boolean {
     throw corrupted(`'${field}' must be a boolean`);
   }
   return value;
+}
+
+/** Optional list of strings: absent (older saves) means empty. */
+function requireStringList(value: unknown, field: string): readonly string[] {
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw corrupted(`'${field}' must be an array`);
+  }
+  return value.map((entry) => requireString(entry, field));
 }
 
 function requireSkillEvidence(value: unknown): EvidenceLog {
@@ -275,5 +291,11 @@ export function deserializeAppState(json: string): LoadedAppState {
     };
   }
 
-  return { profile, repository, evidence, skillEvidence: requireSkillEvidence(raw.skillEvidence) };
+  return {
+    profile,
+    repository,
+    evidence,
+    skillEvidence: requireSkillEvidence(raw.skillEvidence),
+    sandboxCompleted: requireStringList(raw.sandboxCompleted, "sandboxCompleted"),
+  };
 }

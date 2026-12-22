@@ -41,6 +41,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.121.0",
     "svelte": "^5.62.0",
     "svelte-spa-router": "^5.1.1"
   }

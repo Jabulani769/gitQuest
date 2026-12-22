@@ -67,9 +67,7 @@ describe("MissionDebrief (S5)", () => {
     expect(document.body.textContent).not.toContain("Update homepage heading");
     // Only the seed commit appears in the mini history.
     expect(screen.getAllByText(/Initial project/).length).toBe(1);
-    expect(screen.getByRole("link", { name: "Try again" }).getAttribute("href")).toBe(
-      "#/workspace",
-    );
+    expect(screen.getByRole("link", { name: "Try again" }).getAttribute("href")).toBe("#/sandbox");
   });
 
   it("shows the commit chip but stays incomplete until git status has been run", () => {

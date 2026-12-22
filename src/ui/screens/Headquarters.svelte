@@ -3,7 +3,7 @@ import TopNav from "../../components/TopNav.svelte";
 import type { CareerStats } from "../../game/career.ts";
 import type { Mission01Step } from "../../game/mission01.ts";
 import {
-  countUnlockedMissions,
+  countCompletedMissions,
   getMissionStatus,
   MISSION_PATH,
   type MissionStatus,
@@ -17,12 +17,21 @@ interface Props {
   missionInProgress: boolean;
   missionStep: Mission01Step;
   stats: CareerStats;
-  /** Opens a sandbox challenge for missions that are not playable yet. */
+  /** Sandbox mission ids the player has completed (persisted). */
+  sandboxCompleted: readonly string[];
+  /** Opens a sandbox challenge for the selected mission card. */
   onPractice?: (challengeId: string) => void;
 }
 
-let { profile, missionComplete, missionInProgress, missionStep, stats, onPractice }: Props =
-  $props();
+let {
+  profile,
+  missionComplete,
+  missionInProgress,
+  missionStep,
+  stats,
+  sandboxCompleted,
+  onPractice,
+}: Props = $props();
 
 const STEP_LABELS: Readonly<Record<Exclude<Mission01Step, "done">, string>> = {
   edit: "Edit",
@@ -65,25 +74,24 @@ interface PathMission {
   readonly number: string;
   readonly title: string;
   readonly detail: string;
+  readonly summary: string;
   readonly status: MissionStatus;
-  readonly practice?: string | undefined;
+  readonly practice: string;
 }
 
 const missionPath = $derived<readonly PathMission[]>(
-  MISSION_PATH.map((mission) => {
-    const status = getMissionStatus(mission.id, missionComplete);
-    return {
-      id: mission.id,
-      number: mission.number,
-      title: mission.title,
-      detail: status === "complete" ? "Simulator · complete" : mission.detail,
-      status,
-      practice: mission.practice,
-    };
-  }),
+  MISSION_PATH.map((mission) => ({
+    id: mission.id,
+    number: mission.number,
+    title: mission.title,
+    detail: mission.detail,
+    summary: mission.summary,
+    status: getMissionStatus(mission.id, sandboxCompleted),
+    practice: mission.practice,
+  })),
 );
 
-const unlockedCount = $derived(countUnlockedMissions(missionComplete));
+const completedCount = $derived(countCompletedMissions(sandboxCompleted));
 
 interface Teammate {
   readonly name: string;
@@ -250,50 +258,30 @@ const teammates: readonly Teammate[] = [
       <section class="mission-path" aria-label="Mission path">
         <div class="path-head">
           <h2>Mission path</h2>
-          <span class="muted">{unlockedCount} of 4 unlocked</span>
+          <span class="muted">{completedCount} of {MISSION_PATH.length} complete</span>
         </div>
         <div class="path-grid">
           {#each missionPath as mission (mission.id)}
-            {#if mission.practice !== undefined}
-              <a
-                class={["path-card", mission.status, "practice"]}
-                href="#/sandbox"
-                onclick={() => onPractice?.(mission.practice ?? "")}
-              >
-                <span class="num" aria-hidden="true">{mission.number}</span>
-                <p class="path-title">{mission.title}</p>
-                <p class="path-detail">{mission.detail}</p>
-                <p class="path-detail practice-detail">Practice in sandbox →</p>
-              </a>
-            {:else if mission.status === "active" || mission.status === "complete"}
-              <a class={["path-card", mission.status]} href="#/briefing">
-                <span class="num" aria-hidden="true">
-                  {mission.status === "complete" ? "✓" : mission.number}
-                </span>
-                <p class="path-title">{mission.title}</p>
-                <p class="path-detail">{mission.detail}</p>
-              </a>
-            {:else}
-              <div class={["path-card", mission.status]}>
-                <span class="num">{mission.number}</span>
-                <p class="path-title">{mission.title}</p>
-                <p class="path-detail">
-                  {#if mission.status === "next"}
-                    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" focusable="false">
-                      <path fill="currentColor" d="M12 4l8 8-8 8v-6H4v-4h8V4Z" />
-                    </svg>
-                  {:else}
-                    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" focusable="false">
-                      <path
-                        fill="currentColor"
-                        d="M12 2a4 4 0 0 0-4 4v3H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V6a4 4 0 0 0-4-4Zm-2 7V6a2 2 0 1 1 4 0v3h-4Z"
-                      />
-                    </svg>
-                  {/if}
-                  {mission.detail}
-                </p>
-              </div>
-            {/if}
+            <a
+              class={["path-card", mission.status, "practice"]}
+              href="#/sandbox"
+              title={mission.summary}
+              onclick={() => onPractice?.(mission.practice)}
+            >
+              <span class="num" aria-hidden="true">
+                {mission.status === "complete" ? "✓" : mission.number}
+              </span>
+              <p class="path-title">{mission.title}</p>
+              <p class="path-detail">{mission.detail}</p>
+              {#if mission.summary !== mission.detail}
+                <p class="path-brief">{mission.summary}</p>
+              {/if}
+              <p class="path-detail practice-detail">
+                {mission.status === "complete"
+                  ? "Completed · practice again →"
+                  : "Practice in sandbox →"}
+              </p>
+            </a>
           {/each}
         </div>
       </section>
@@ -331,7 +319,13 @@ const teammates: readonly Teammate[] = [
           <span>style.css</span>
           <span>app.js</span>
         </div>
-        <a class="btn btn-secondary open-project" href="#/workspace">Open project</a>
+        <a
+          class="btn btn-secondary open-project"
+          href="#/sandbox"
+          onclick={() => onPractice?.("first-commit")}
+        >
+          Open project
+        </a>
       </section>
 
       <section class="card skills" aria-label="Skills to unlock">
@@ -838,16 +832,8 @@ const teammates: readonly Teammate[] = [
     border-color: var(--v2-teal);
   }
 
-  .path-card.next {
-    border-color: color-mix(in srgb, var(--v2-amber) 55%, var(--border));
-  }
-
-  .path-card.locked {
-    background: color-mix(in srgb, var(--surface) 70%, var(--bg));
-  }
-
   .path-card.practice {
-    border-style: dashed;
+    border-style: solid;
   }
 
   .path-card.practice .num {
@@ -883,16 +869,6 @@ const teammates: readonly Teammate[] = [
     color: #ffffff;
   }
 
-  .path-card.next .num {
-    background: var(--warning-bg);
-    color: var(--v2-amber);
-    border: 1px solid var(--v2-amber);
-  }
-
-  .path-card.next .path-detail {
-    color: var(--v2-amber);
-  }
-
   .path-title {
     font-family: var(--font-heading);
     font-size: 16px;
@@ -907,6 +883,18 @@ const teammates: readonly Teammate[] = [
     margin: 0;
     font-size: 13px;
     color: var(--muted);
+  }
+
+  .path-brief {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 
   /* --- Right rail ------------------------------------------------------- */

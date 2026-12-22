@@ -19,11 +19,11 @@ describe("MissionBriefing (S3)", () => {
     expect(document.body.textContent?.toLowerCase()).not.toContain("stage button");
   });
 
-  it("links Start to the workspace and Back to HQ", () => {
+  it("links Start to the sandbox and Back to HQ", () => {
     render(MissionBriefing, { props: { profile, missionComplete: false } });
 
     expect(screen.getByRole("link", { name: "Start mission" }).getAttribute("href")).toBe(
-      "#/workspace",
+      "#/sandbox",
     );
     expect(screen.getByRole("link", { name: "Back to HQ" }).getAttribute("href")).toBe("#/hq");
   });

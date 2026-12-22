@@ -1,14 +1,28 @@
 <script lang="ts">
-import { applyTheme, resolveInitialTheme, storeTheme, type Theme } from "../ui/theme.ts";
+import { applyPreferences, patchPreferences, readPreferences } from "../ui/preferences.ts";
+import type { Theme } from "../ui/theme.ts";
+
+interface Props {
+  /** Controlled theme; when provided, the parent owns persistence. */
+  theme?: Theme | undefined;
+  onThemeChange?: ((theme: Theme) => void) | undefined;
+}
+
+let { theme: controlledTheme, onThemeChange }: Props = $props();
 
 // Stored choice wins on load; default dark (no prefers-color-scheme yet).
-let theme = $state<Theme>(resolveInitialTheme());
+let localPreferences = $state(readPreferences());
+const theme = $derived(controlledTheme ?? localPreferences.theme);
 const isLight = $derived(theme === "light");
 
 function toggleTheme() {
-  theme = isLight ? "dark" : "light";
-  applyTheme(theme);
-  storeTheme(theme);
+  const next: Theme = isLight ? "dark" : "light";
+  if (onThemeChange) {
+    onThemeChange(next);
+    return;
+  }
+  localPreferences = patchPreferences({ theme: next });
+  applyPreferences(localPreferences);
 }
 </script>
 

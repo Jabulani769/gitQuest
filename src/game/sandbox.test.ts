@@ -89,6 +89,12 @@ describe("sandbox sessions", () => {
     expect(session.challengeId).toBe("resolve-conflict");
   });
 
+  it("restores previously completed challenges into the session", () => {
+    const session = createSandboxSession({ completed: ["first-commit", "merge-branch"] });
+
+    expect(session.completed).toEqual(["first-commit", "merge-branch"]);
+  });
+
   it("keeps sessions independent from each other and from career state", () => {
     const first = createSandboxSession();
     const second = createSandboxSession();

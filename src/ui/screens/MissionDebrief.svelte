@@ -59,7 +59,13 @@ const passedChecks = $derived(evaluation.checks.filter((check) => check.passed).
             </a>
             <a class="btn btn-secondary" href="#/hq">Back to HQ</a>
           {:else}
-            <a class="btn btn-primary" href="#/workspace">Try again</a>
+            <a
+              class="btn btn-primary"
+              href="#/sandbox"
+              onclick={() => onPractice?.("first-commit")}
+            >
+              Try again
+            </a>
             <a class="btn btn-secondary" href="#/hq">Back to HQ</a>
           {/if}
         </div>

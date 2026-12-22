@@ -10,6 +10,15 @@ function toggleButton() {
   return screen.getByRole("button", { name: /theme/i });
 }
 
+describe("TopNav navigation", () => {
+  it("links to the Settings screen from the primary nav", () => {
+    render(TopNav, { props: { profile } });
+
+    const settings = screen.getByRole("link", { name: "Settings" });
+    expect(settings.getAttribute("href")).toBe("#/settings");
+  });
+});
+
 describe("TopNav theme toggle", () => {
   beforeEach(() => {
     localStorage.clear();

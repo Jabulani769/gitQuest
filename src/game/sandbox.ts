@@ -23,8 +23,10 @@ import { collectSkillEvidence, type EvidenceRule, type SkillEvidence } from "./e
 /**
  * Disposable sandbox practice (docs/04 §4, docs/13 S6). A sandbox session owns
  * its own repository state: nothing here reads or writes career progress, and
- * sandbox commands never touch Mission 01 evidence. Sessions are in-memory by
- * design (PLAN.md §9.4): a reload starts a fresh disposable workspace.
+ * sandbox commands never touch Mission 01 evidence. The repository is
+ * disposable (PLAN.md §9.4): a reload starts a fresh workspace. Only the list
+ * of completed challenge ids is carried in and out of persistence, so the
+ * mission path can show what the player has already practiced.
  */
 
 export const SANDBOX_SEED_IDS = ["basics", "branches", "conflict"] as const;
@@ -176,6 +178,8 @@ export interface SandboxSession {
 export interface SandboxSessionOptions {
   readonly seedId?: SandboxSeedId;
   readonly challengeId?: string | null;
+  /** Previously completed challenge ids, restored from saved progress. */
+  readonly completed?: readonly string[];
 }
 
 export function createSandboxSession(options: SandboxSessionOptions = {}): SandboxSession {
@@ -195,7 +199,7 @@ export function createSandboxSession(options: SandboxSessionOptions = {}): Sandb
     seedId,
     challengeId: challenge?.id ?? null,
     repository: seedSandboxRepository(seedId),
-    completed: [],
+    completed: [...(options.completed ?? [])],
     hintsRevealed: 0,
   };
 }

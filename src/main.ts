@@ -10,11 +10,11 @@ import "@fontsource/space-grotesk/700.css";
 import { mount } from "svelte";
 import App from "./App.svelte";
 import "./ui/app.css";
-import { initTheme } from "./ui/theme.ts";
+import { initPreferences } from "./ui/preferences.ts";
 import "./ui/tokens.css";
 
-// Apply the stored theme (default dark) before first render.
-initTheme();
+// Apply stored UI preferences (theme, motion, text size, contrast) before render.
+initPreferences();
 
 const target = document.getElementById("app");
 if (!target) {

@@ -79,7 +79,7 @@ test("keyboard-only player completes Mission 01", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByRole("link", { name: "Start mission" }).first()).toBeVisible();
 
-  // Headquarters -> Briefing -> Workspace, all via Tab + Enter.
+  // Headquarters -> Briefing -> Sandbox (Mission 01), all via Tab + Enter.
   await tabUntil(page, (el) => el.text.startsWith("Start mission"), "Start mission link on HQ");
   await page.keyboard.press("Enter");
   await expect(page.getByText(TARGET_HEADING).first()).toBeVisible();
@@ -90,11 +90,12 @@ test("keyboard-only player completes Mission 01", async ({ page }) => {
     "Start mission link on briefing",
   );
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("textbox", { name: "Line 10" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Sandbox\b/ })).toBeVisible();
 
+  // Edit index.html in the sandbox line editor.
   await tabUntil(page, (el) => el.aria === "Line 10", "editor line 10");
   await page.keyboard.press("Control+A");
-  await page.keyboard.type(`      <h1>${TARGET_HEADING}</h1>`);
+  await page.keyboard.type(`<h1>${TARGET_HEADING}</h1>`);
   await expect(page.getByRole("textbox", { name: "Line 10" })).toHaveValue(
     new RegExp(TARGET_HEADING.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
   );
@@ -113,9 +114,9 @@ test("keyboard-only player completes Mission 01", async ({ page }) => {
 
   await tabUntil(page, (el) => el.text === "Commit", "Commit button");
   await page.keyboard.press("Enter");
-  await expect(page.getByText(/Now verify with git status/)).toBeVisible();
+  await expect(page.getByText(/Committed\. Verify with git status/)).toBeVisible();
 
-  await tabUntil(page, (el) => el.id === "terminal-input", "terminal input");
+  await tabUntil(page, (el) => el.id === "sandbox-terminal-input", "terminal input");
   await page.keyboard.type("git status");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("log")).toContainText("nothing to commit, working tree clean");
@@ -128,11 +129,11 @@ test("keyboard-only player completes Mission 01", async ({ page }) => {
 test("cancelling sandbox reset keeps work", async ({ page }) => {
   await createProfile(page);
   await openSandbox(page);
-  await page.getByRole("button", { name: /Make a commit/ }).click();
+  await page.getByRole("button", { name: /What changed\?/ }).click();
+  await page.getByRole("button", { name: "Start practicing" }).click();
 
   await page.getByRole("button", { name: "README.md", exact: true }).click();
-  await page.getByLabel(/file contents/i).fill("# Temporary\n");
-  await page.getByRole("button", { name: "Save file" }).click();
+  await page.getByRole("textbox", { name: "Line 1" }).fill("# Temporary");
   await runCommand(page, "git add README.md");
   await runCommand(page, 'git commit -m "Temporary work"');
   await expect(page.getByText("Temporary work").first()).toBeVisible();
@@ -145,7 +146,7 @@ test("cancelling sandbox reset keeps work", async ({ page }) => {
   await expect(page.getByText("Temporary work").first()).toBeVisible();
   await expect(page.getByRole("log")).toContainText("$ git commit");
   await page.getByRole("button", { name: "README.md", exact: true }).click();
-  await expect(page.getByLabel(/file contents/i)).toHaveValue("# Temporary\n");
+  await expect(page.getByRole("textbox", { name: "Line 1" })).toHaveValue("# Temporary");
 });
 
 test("aborting a conflicted merge restores a clean state", async ({ page }) => {
@@ -226,8 +227,7 @@ test("XSS payloads render inert", async ({ page }) => {
   await page.getByRole("button", { name: /Make a commit/ }).click();
 
   await page.getByRole("button", { name: "README.md", exact: true }).click();
-  await page.getByLabel(/file contents/i).fill("# Pulse\n\nXSS probe.\n");
-  await page.getByRole("button", { name: "Save file" }).click();
+  await page.getByRole("textbox", { name: "Line 3" }).fill("XSS probe.");
   await runCommand(page, "git add README.md");
   const commitPayload = "<script>window.__xss=1</script>";
   await runCommand(page, `git commit -m "${commitPayload}"`);

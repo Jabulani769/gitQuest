@@ -2,27 +2,27 @@
 import { router } from "svelte-spa-router";
 import type { PlayerProfile } from "../game/persistence.ts";
 import { avatarColorHex, getInitials } from "../ui/profileColors.ts";
+import type { Theme } from "../ui/theme.ts";
 import ThemeToggle from "./ThemeToggle.svelte";
 
 interface Props {
   profile: PlayerProfile;
+  /** Optional controlled theme, used by the Settings screen to sync its toggles. */
+  theme?: Theme | undefined;
+  onThemeChange?: ((theme: Theme) => void) | undefined;
 }
 
-let { profile }: Props = $props();
+let { profile, theme, onThemeChange }: Props = $props();
 
-// "Workspace" is the whole in-game area (HQ, briefing, workspace, debrief);
-// "Profile" only highlights on the profile route (v2 designs).
+// The in-game area (HQ, briefing, sandbox, debrief) is one workspace now that
+// the sandbox hosts both practice and Mission 01; "Profile" only highlights on
+// the profile route (v2 designs).
 const route = $derived(router.location);
-const workspaceActive = $derived(
-  route === "" ||
-    route === "/" ||
-    route === "/hq" ||
-    route === "/workspace" ||
-    route === "/briefing" ||
-    route === "/debrief",
+const sandboxActive = $derived(
+  route === "/sandbox" || route === "/briefing" || route === "/debrief" || route === "/hq",
 );
-const sandboxActive = $derived(route === "/sandbox");
 const profileActive = $derived(route === "/profile");
+const settingsActive = $derived(route === "/settings");
 </script>
 
 <header class="topnav">
@@ -33,18 +33,15 @@ const profileActive = $derived(route === "/profile");
     Northstar Labs
   </a>
   <nav aria-label="Primary">
-    <a href="#/workspace" class={workspaceActive ? "active" : undefined} aria-current={workspaceActive ? "page" : undefined}>
-      Workspace
-    </a>
     <a href="#/sandbox" class={sandboxActive ? "active" : undefined} aria-current={sandboxActive ? "page" : undefined}>
       Sandbox
     </a>
     <a href="#/profile" class={profileActive ? "active" : undefined} aria-current={profileActive ? "page" : undefined}>
       Profile
     </a>
-    <span class="nav-disabled" aria-disabled="true" title="Settings arrive in a later phase">
+    <a href="#/settings" class={settingsActive ? "active" : undefined} aria-current={settingsActive ? "page" : undefined}>
       Settings
-    </span>
+    </a>
   </nav>
   <div class="meta">
     <span class="player">
@@ -53,7 +50,7 @@ const profileActive = $derived(route === "/profile");
       </span>
       <span class="player-name">{profile.name}</span>
     </span>
-    <ThemeToggle />
+    <ThemeToggle {theme} {onThemeChange} />
   </div>
 </header>
 
@@ -92,8 +89,7 @@ const profileActive = $derived(route === "/profile");
     gap: 30px;
   }
 
-  nav a,
-  .nav-disabled {
+  nav a {
     font-size: 15px;
     font-weight: 500;
     white-space: nowrap;
@@ -122,11 +118,6 @@ const profileActive = $derived(route === "/profile");
     height: 2px;
     border-radius: 2px;
     background: var(--text);
-  }
-
-  .nav-disabled {
-    color: var(--disabled-text);
-    cursor: not-allowed;
   }
 
   .meta {
@@ -190,8 +181,7 @@ const profileActive = $derived(route === "/profile");
       flex-wrap: wrap;
     }
 
-    nav a,
-    .nav-disabled {
+    nav a {
       font-size: 13px;
     }
 

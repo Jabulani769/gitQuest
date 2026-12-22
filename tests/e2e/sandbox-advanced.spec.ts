@@ -28,8 +28,7 @@ test("tier B: production stays put while working on a branch (G04)", async ({ pa
 
   await runCommand(page, "git switch -c experiment");
   await page.getByRole("button", { name: "README.md", exact: true }).click();
-  await page.getByLabel(/file contents/i).fill("# Pulse\n\nExperiment notes.\n");
-  await page.getByRole("button", { name: "Save file" }).click();
+  await page.getByRole("textbox", { name: "Line 3" }).fill("Experiment notes.");
   await runCommand(page, "git add README.md");
   await runCommand(page, 'git commit -m "Try a change"');
 

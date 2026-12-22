@@ -3,10 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import SandboxTerminal from "./SandboxTerminal.svelte";
 
 function renderTerminal(
-  onRunCommand: (command: string) => { ok: boolean; output: string } = vi.fn(() => ({
-    ok: true,
-    output: "On branch main",
-  })),
+  onRunCommand: (command: string, viaChip: boolean) => { ok: boolean; output: string } = vi.fn(
+    () => ({
+      ok: true,
+      output: "On branch main",
+    }),
+  ),
   branches: readonly string[] = ["main", "feature"],
 ) {
   render(SandboxTerminal, { props: { onRunCommand, branches } });
@@ -48,7 +50,7 @@ describe("SandboxTerminal", () => {
 
     await run("git status");
 
-    expect(onRunCommand).toHaveBeenCalledWith("git status");
+    expect(onRunCommand).toHaveBeenCalledWith("git status", false);
     expect(screen.getByText("$ git status")).toBeTruthy();
     expect(screen.getByText("On branch main")).toBeTruthy();
     expect(input().value).toBe("");
@@ -133,6 +135,14 @@ describe("SandboxTerminal", () => {
     expect(screen.queryByText("$ git status")).toBeNull();
   });
 
+  it("lets Tab move focus when there is nothing to complete", async () => {
+    renderTerminal();
+
+    const notPrevented = await fireEvent.keyDown(input(), { key: "Tab" });
+
+    expect(notPrevented).toBe(true);
+  });
+
   it("completes git subcommands with Tab", async () => {
     renderTerminal();
     await type("git stat");
@@ -168,5 +178,21 @@ describe("SandboxTerminal", () => {
 
     expect(input().value).toBe("git switch f");
     expect(screen.getByText("feature fix")).toBeTruthy();
+  });
+
+  it("prefills a guided command and reports it as chip input", async () => {
+    const onRunCommand = vi.fn(() => ({ ok: true, output: "" }));
+    render(SandboxTerminal, {
+      props: { onRunCommand, prefill: { seq: 1, command: "git status" } },
+    });
+
+    expect(input().value).toBe("git status");
+    const form = input().closest("form");
+    if (!form) {
+      throw new Error("prompt form not found");
+    }
+    await fireEvent.submit(form);
+
+    expect(onRunCommand).toHaveBeenCalledWith("git status", true);
   });
 });

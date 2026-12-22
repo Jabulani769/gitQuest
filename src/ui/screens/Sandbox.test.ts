@@ -5,14 +5,22 @@ import { executeGitCommand } from "../../git/commands.ts";
 import Sandbox from "./Sandbox.svelte";
 
 function renderSandbox(overrides: { session?: SandboxSession } = {}) {
+  const session = overrides.session ?? createSandboxSession({ challengeId: "first-commit" });
   const props = {
     profile: { name: "Ada", color: "indigo" },
-    session: overrides.session ?? createSandboxSession({ challengeId: "first-commit" }),
-    onRunCommand: vi.fn(() => ({ ok: true, output: "On branch main" })),
+    session,
+    repository: session.repository,
+    onRunCommand: vi.fn((_command: string, _viaChip: boolean) => ({
+      ok: true,
+      output: "On branch main",
+    })),
     onSelectChallenge: vi.fn(),
     onRevealHint: vi.fn(),
     onReset: vi.fn(),
     onEditFile: vi.fn(),
+    onStageFile: vi.fn(() => ({ ok: true })),
+    onUnstageFile: vi.fn(() => ({ ok: true })),
+    onCommit: vi.fn(() => ({ ok: true })),
   };
   render(Sandbox, { props });
   return props;
@@ -48,7 +56,7 @@ describe("Sandbox (S6)", () => {
 
     await runTerminalCommand("git status");
 
-    expect(props.onRunCommand).toHaveBeenCalledWith("git status");
+    expect(props.onRunCommand).toHaveBeenCalledWith("git status", false);
     expect(screen.getByText("On branch main")).toBeTruthy();
     expect(screen.getByText("$ git status")).toBeTruthy();
     const log = screen.getByRole("log", { name: /terminal output/i });
@@ -56,11 +64,13 @@ describe("Sandbox (S6)", () => {
   });
 
   it("shows a failing command's message as an error line", async () => {
+    const session = createSandboxSession({ challengeId: "first-commit" });
     render(Sandbox, {
       props: {
         profile: { name: "Ada", color: "indigo" },
-        session: createSandboxSession({ challengeId: "first-commit" }),
-        onRunCommand: vi.fn(() => ({
+        session,
+        repository: session.repository,
+        onRunCommand: vi.fn((_command: string, _viaChip: boolean) => ({
           ok: false,
           output: "git: 'nope' is not a git command.",
         })),
@@ -68,6 +78,9 @@ describe("Sandbox (S6)", () => {
         onRevealHint: vi.fn(),
         onReset: vi.fn(),
         onEditFile: vi.fn(),
+        onStageFile: vi.fn(() => ({ ok: true })),
+        onUnstageFile: vi.fn(() => ({ ok: true })),
+        onCommit: vi.fn(() => ({ ok: true })),
       },
     });
 
@@ -118,20 +131,44 @@ describe("Sandbox (S6)", () => {
     expect(screen.queryByText("On branch main")).toBeNull();
   });
 
-  it("edits and saves a working-tree file", async () => {
+  it("edits a working-tree file line by line", async () => {
     const props = renderSandbox();
 
     await fireEvent.click(screen.getByRole("button", { name: "README.md" }));
-    const editor = screen.getByLabelText(/file contents/i) as HTMLTextAreaElement;
-    expect(editor.value).toContain("Pulse keeps your team's work in one place.");
+    const line = screen.getByRole("textbox", { name: "Line 3" }) as HTMLInputElement;
+    expect(line.value).toContain("Pulse keeps your team's work in one place.");
 
-    await fireEvent.input(editor, { target: { value: "# Pulse\n\nEdited in the sandbox.\n" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Save file" }));
+    await fireEvent.input(line, { target: { value: "Edited in the sandbox." } });
 
     expect(props.onEditFile).toHaveBeenCalledWith(
       "README.md",
       "# Pulse\n\nEdited in the sandbox.\n",
     );
+  });
+
+  it("marks changed lines and shows the before line inline on click", async () => {
+    renderSandbox();
+
+    await fireEvent.click(screen.getByRole("button", { name: "README.md" }));
+    await fireEvent.input(screen.getByRole("textbox", { name: "Line 3" }), {
+      target: { value: "Edited in the sandbox." },
+    });
+
+    const dot = screen.getByRole("button", { name: "Show change on line 3" });
+    expect(dot.getAttribute("aria-expanded")).toBe("false");
+
+    await fireEvent.click(dot);
+
+    expect(dot.getAttribute("aria-expanded")).toBe("true");
+    const editor = screen.getByRole("group", { name: /Editor for README\.md/ });
+    const preview = editor.querySelector(".line-row.preview");
+    expect(preview).not.toBeNull();
+    expect(preview?.textContent).toContain("Pulse keeps your team's work in one place.");
+    // Only the previous line is shown, not the new one.
+    expect(editor.textContent).not.toContain("+ Edited in the sandbox.");
+
+    await fireEvent.click(dot);
+    expect(editor.querySelector(".line-row.preview")).toBeNull();
   });
 
   it("tells the player that practice resets on reload", () => {

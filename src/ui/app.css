@@ -22,6 +22,41 @@ body {
   line-height: 1.45;
 }
 
+/* Accessibility preference (S13): scale the base text. Components that set
+   their own pixel sizes keep them; inherited copy grows with the page. */
+:root[data-text-size="large"] {
+  font-size: 112.5%;
+}
+
+:root[data-text-size="large"] body {
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+/* Accessibility preference (S13): reduced motion. data-motion="on" always
+   disables; "off" overrides the OS setting; "system" follows it. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="off"]),
+  :root:not([data-motion="off"]) *,
+  :root:not([data-motion="off"]) *::before,
+  :root:not([data-motion="off"]) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+:root[data-motion="on"],
+:root[data-motion="on"] *,
+:root[data-motion="on"] *::before,
+:root[data-motion="on"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
 /* v2 screens sit on a faint dot grid (dark theme only; the light theme keeps
    its existing flat background). */
 :root[data-theme="dark"] body {
@@ -33,6 +68,11 @@ body {
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+:root[data-contrast="high"] :focus-visible {
+  outline-width: 3px;
+  outline-offset: 3px;
 }
 
 button,

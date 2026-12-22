@@ -71,6 +71,34 @@ describe("persistence round-trip", () => {
     expect(loaded.skillEvidence).toEqual(log);
   });
 
+  it("restores sandbox challenge completions", () => {
+    const loaded = deserializeAppState(
+      serializeAppState(null, seedPulseRepository(), createEmptyEvidence(), createEvidenceLog(), [
+        "first-commit",
+        "merge-branch",
+      ]),
+    );
+    expect(loaded.sandboxCompleted).toEqual(["first-commit", "merge-branch"]);
+  });
+
+  it("defaults sandbox completions to empty for saves written before they existed", () => {
+    const json = JSON.parse(
+      serializeAppState(null, seedPulseRepository(), createEmptyEvidence()),
+    ) as { sandboxCompleted?: unknown };
+    delete json.sandboxCompleted;
+
+    expect(deserializeAppState(JSON.stringify(json)).sandboxCompleted).toEqual([]);
+  });
+
+  it("rejects a corrupt sandbox completion list", () => {
+    const json = JSON.parse(
+      serializeAppState(null, seedPulseRepository(), createEmptyEvidence()),
+    ) as { sandboxCompleted: unknown };
+    json.sandboxCompleted = ["first-commit", 42];
+
+    expect(() => deserializeAppState(JSON.stringify(json))).toThrow(/corrupted/);
+  });
+
   it("defaults skill evidence to empty for saves written before it existed", () => {
     const json = JSON.parse(
       serializeAppState(null, seedPulseRepository(), createEmptyEvidence()),

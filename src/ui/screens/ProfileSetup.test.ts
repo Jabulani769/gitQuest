@@ -22,6 +22,14 @@ describe("ProfileSetup (S1)", () => {
     expect((submit as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("tells a new player that progress is visible to the team lead", () => {
+    render(ProfileSetup, {
+      props: { initialProfile: null, onSubmit: vi.fn(), repository, evidence },
+    });
+
+    expect(screen.getByText(/progress is visible to the team lead/i)).toBeTruthy();
+  });
+
   it("submits a valid name with the chosen colour", async () => {
     const onSubmit = vi.fn();
     render(ProfileSetup, {
@@ -52,8 +60,9 @@ describe("ProfileSetup (S1)", () => {
     expect(screen.getByRole("link", { name: "Back to Headquarters" }).getAttribute("href")).toBe(
       "#/hq",
     );
-    // Global nav is present too, so Profile is reachable from everywhere.
-    expect(screen.getByRole("link", { name: /workspace/i })).toBeTruthy();
+    // Global nav is present too, so every in-game area is reachable from here.
+    expect(screen.getByRole("link", { name: "Sandbox" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("#/settings");
   });
 
   it("prefills a returning player's profile", () => {
@@ -100,6 +109,23 @@ describe("ProfileSetup (S1)", () => {
     expect(screen.getByRole("region", { name: "Recent activity" })).toBeTruthy();
     expect(screen.getByText("Git skills")).toBeTruthy();
     expect(screen.getByText("Joined Northstar Labs")).toBeTruthy();
+  });
+
+  it("tracks sandbox mission progress and allocates badges from it", () => {
+    render(ProfileSetup, {
+      props: {
+        initialProfile: { name: "Grace", color: "purple" },
+        onSubmit: vi.fn(),
+        repository,
+        evidence,
+        sandboxCompleted: ["branch-and-commit", "merge-branch"],
+      },
+    });
+
+    expect(screen.getByText("2 of 29 missions")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "Mission path progress" })).toBeTruthy();
+    expect(screen.getByText("Branch out")).toBeTruthy();
+    expect(screen.getByText("Completed: Work on a branch")).toBeTruthy();
   });
 
   it("confirms a returning player's save in place with the saved details", async () => {

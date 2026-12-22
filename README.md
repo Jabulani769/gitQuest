@@ -48,6 +48,22 @@ npm install
 npm run check   # typecheck + lint + tests
 ```
 
+### Environment
+
+Remote progress monitoring is optional for local play. Copy `.env.example` to
+`.env.local` (gitignored) and fill in the two client-safe values:
+
+```sh
+VITE_SUPABASE_URL=https://<project-ref>.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=<publishable-key>
+```
+
+Only the publishable key belongs in the client. Never put the secret or
+service-role key in the repo, `dist/`, or Vercel. Without these variables the
+game runs local-only. See [docs/14-progress-backend.md](docs/14-progress-backend.md)
+for the owner runbook and [docs/adr/0003-supabase-progress-backend.md](docs/adr/0003-supabase-progress-backend.md)
+for the decision.
+
 ## Guidance for implementation agents
 
 - Treat these documents as the current product context, not as permission to start coding immediately.

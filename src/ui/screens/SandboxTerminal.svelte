@@ -1,13 +1,15 @@
 <script lang="ts">
 interface Props {
-  onRunCommand: (command: string) => { ok: boolean; output: string };
+  onRunCommand: (command: string, viaChip: boolean) => { ok: boolean; output: string };
   /** Branch names offered by Tab completion for branch commands. */
   branches?: readonly string[];
   /** Increment to clear the transcript (sandbox reset / challenge switch). */
   resetKey?: number;
+  /** A command to place in the prompt, e.g. from a guided chip. */
+  prefill?: { readonly seq: number; readonly command: string };
 }
 
-let { onRunCommand, branches = [], resetKey = 0 }: Props = $props();
+let { onRunCommand, branches = [], resetKey = 0, prefill }: Props = $props();
 
 const SUBCOMMANDS = [
   "status",
@@ -49,6 +51,8 @@ let historyIndex = $state<number | null>(null);
 let draft = $state("");
 let inputField = $state<HTMLInputElement | null>(null);
 let terminalBox = $state<HTMLDivElement | null>(null);
+// True while the prompt holds an unedited guided command.
+let fromPrefill = $state(false);
 
 // A reset (or challenge switch) starts a fresh transcript.
 $effect(() => {
@@ -56,6 +60,15 @@ $effect(() => {
   lines = [];
   input = "";
   historyIndex = null;
+});
+
+// Guided chips put their command in the prompt, ready to edit or run.
+$effect(() => {
+  if (prefill !== undefined && prefill.seq > 0) {
+    input = prefill.command;
+    fromPrefill = true;
+    inputField?.focus();
+  }
 });
 
 // Keep the prompt in view as output arrives, like a real terminal.
@@ -128,7 +141,8 @@ function submit(event: SubmitEvent) {
     return;
   }
 
-  const result = onRunCommand(command);
+  const result = onRunCommand(command, fromPrefill);
+  fromPrefill = false;
   const output: TerminalLine[] =
     result.output === ""
       ? []
@@ -162,30 +176,38 @@ function recall(direction: -1 | 1) {
   input = history[historyIndex] ?? "";
 }
 
-function complete() {
+/** Complete the current command; returns true when Tab was consumed. */
+function complete(): boolean {
   const parts = input.split(/\s+/);
   if (parts[0] !== "git") {
-    return;
+    return false;
   }
   if (parts.length === 2) {
     const prefix = parts[1] ?? "";
     const matches = SUBCOMMANDS.filter((command) => command.startsWith(prefix));
     if (matches.length === 1) {
       input = `git ${matches[0]} `;
-    } else if (matches.length > 1) {
-      lines = [...lines, { text: matches.join(" "), kind: "output" }];
+      return true;
     }
-    return;
+    if (matches.length > 1) {
+      lines = [...lines, { text: matches.join(" "), kind: "output" }];
+      return true;
+    }
+    return false;
   }
   if (parts.length === 3 && BRANCH_COMMANDS.includes(parts[1] ?? "")) {
     const prefix = parts[2] ?? "";
     const matches = branches.filter((branch) => branch.startsWith(prefix));
     if (matches.length === 1) {
       input = `git ${parts[1]} ${matches[0]}`;
-    } else if (matches.length > 1) {
+      return true;
+    }
+    if (matches.length > 1) {
       lines = [...lines, { text: matches.join(" "), kind: "output" }];
+      return true;
     }
   }
+  return false;
 }
 
 function handleKeydown(event: KeyboardEvent) {
@@ -200,8 +222,11 @@ function handleKeydown(event: KeyboardEvent) {
     return;
   }
   if (event.key === "Tab") {
-    event.preventDefault();
-    complete();
+    // Only consume Tab when it actually completes something; otherwise let
+    // keyboard users move focus past the terminal.
+    if (complete()) {
+      event.preventDefault();
+    }
     return;
   }
   if (event.ctrlKey && (event.key === "l" || event.key === "L")) {

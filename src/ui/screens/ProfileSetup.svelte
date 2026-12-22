@@ -2,6 +2,7 @@
 import ThemeToggle from "../../components/ThemeToggle.svelte";
 import TopLevelNav from "../../components/TopNav.svelte";
 import {
+  BADGE_ICONS,
   type CareerBadge,
   getCareerBadges,
   getCareerStats,
@@ -17,9 +18,11 @@ interface Props {
   onSubmit: (profile: PlayerProfile) => void;
   repository: RepositoryState;
   evidence: Mission01Evidence;
+  /** Sandbox mission ids completed so far (career path progress). */
+  sandboxCompleted?: readonly string[];
 }
 
-let { initialProfile, onSubmit, repository, evidence }: Props = $props();
+let { initialProfile, onSubmit, repository, evidence, sandboxCompleted = [] }: Props = $props();
 
 // Editable local state intentionally seeded once from the initial profile.
 // svelte-ignore state_referenced_locally
@@ -47,9 +50,10 @@ const valid = $derived(trimmed.length >= 2 && trimmed.length <= 30);
 const returning = $derived(initialProfile !== null);
 
 const evaluation = $derived(evaluateMission01(repository, evidence));
-const stats = $derived(getCareerStats(repository, evidence));
-const badges = $derived(getCareerBadges(repository, evidence));
-const activity = $derived(getRecentActivity(repository, evidence));
+const stats = $derived(getCareerStats(repository, evidence, sandboxCompleted));
+const badges = $derived(getCareerBadges(repository, evidence, sandboxCompleted));
+const activity = $derived(getRecentActivity(repository, evidence, sandboxCompleted));
+const missionsPercent = $derived(Math.round((stats.missionsCompleted / stats.missionsTotal) * 100));
 const joined = $derived(
   evaluation.complete
     ? "Mission 01 complete"
@@ -79,19 +83,7 @@ function chooseColor(id: string) {
   saved = false;
 }
 
-// Badge icon paths (24x24), one per career badge.
-const BADGE_ICONS: Readonly<Record<string, string>> = {
-  hello: "m12 2 2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8L12 2Z",
-  "first-commit": "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM2 12h6m8 0h6",
-  "branch-out":
-    "M6 3v12m0 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6Zm12-6a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-2 0c-4 0-6 3-6 6v3",
-  "merge-master":
-    "M6 3v12m0 6a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm12-6a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-2 3c-4 0-6-3-6-6V3",
-  "pr-approved":
-    "M7 7h10M7 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm10 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm0-10a2 2 0 1 1 4 0 2 2 0 0 1-4 0ZM5 9v8m14-8v4",
-  "conflict-crusher": "M13 2 4 14h6l-1 8 9-12h-6l1-8Z",
-};
-
+// Badge status label for the profile tiles.
 function badgeStatusLabel(badge: CareerBadge): string {
   return badge.status === "earned"
     ? "Earned"
@@ -152,6 +144,21 @@ function badgeStatusLabel(badge: CareerBadge): string {
               aria-valuenow={stats.xpIntoLevel}
             >
               <span style="width: {xpPercent}%"></span>
+            </div>
+
+            <div class="missions-row">
+              <span class="muted">Career path</span>
+              <span class="muted">{stats.missionsCompleted} of {stats.missionsTotal} missions</span>
+            </div>
+            <div
+              class="missions-bar"
+              role="progressbar"
+              aria-label="Mission path progress"
+              aria-valuemin={0}
+              aria-valuemax={stats.missionsTotal}
+              aria-valuenow={stats.missionsCompleted}
+            >
+              <span style="width: {missionsPercent}%"></span>
             </div>
             <div class="stat-grid">
               <div class="stat">
@@ -387,6 +394,7 @@ function badgeStatusLabel(badge: CareerBadge): string {
             aria-invalid={error !== null}
           />
           <p id="name-hint" class="muted hint">2–30 characters. No account or email needed.</p>
+          <p class="muted hint">Your progress is visible to the team lead.</p>
           {#if error}
             <p id="name-error" class="error" role="alert">{error}</p>
           {/if}
@@ -703,6 +711,30 @@ function badgeStatusLabel(badge: CareerBadge): string {
     height: 100%;
     border-radius: inherit;
     background: linear-gradient(90deg, var(--v2-mint), var(--v2-primary-bright));
+  }
+
+  .missions-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    margin-top: 14px;
+    font-size: 13px;
+  }
+
+  .missions-bar {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--info-bg);
+    overflow: hidden;
+    margin-top: 6px;
+  }
+
+  .missions-bar span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--v2-teal), var(--v2-mint));
   }
 
   .stat-grid {

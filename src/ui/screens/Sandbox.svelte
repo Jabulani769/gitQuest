@@ -1,7 +1,14 @@
 <script lang="ts">
+import { tick } from "svelte";
 import CommitGraph from "../../components/CommitGraph.svelte";
 import InfoModal from "../../components/InfoModal.svelte";
 import TopNav from "../../components/TopNav.svelte";
+import {
+  MISSION01_HINTS,
+  MISSION01_MAYA_MESSAGES,
+  type Mission01Step,
+  SUGGESTED_COMMIT_MESSAGE,
+} from "../../game/mission01.ts";
 import type { PlayerProfile } from "../../game/persistence.ts";
 import {
   evaluateSandboxChallenge,
@@ -10,44 +17,128 @@ import {
   type SandboxSession,
   sandboxSkillEvidence,
 } from "../../game/sandbox.ts";
+import { diffLines } from "../../git/diff.ts";
 import { getHeadSnapshot } from "../../git/repository.ts";
 import { getStatus } from "../../git/status.ts";
+import type { RepositoryState } from "../../git/types.ts";
 import SandboxTerminal from "./SandboxTerminal.svelte";
+
+interface ActionResult {
+  ok: boolean;
+  error?: string;
+}
+
+/**
+ * Mission 01 running inside the sandbox page. App owns the career state
+ * (repository, evidence, step); this is the read-only view of it plus the
+ * checks to render.
+ */
+interface MissionContext {
+  readonly step: Mission01Step;
+  readonly complete: boolean;
+  readonly checks: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly passed: boolean;
+  }[];
+}
 
 interface Props {
   profile: PlayerProfile;
   session: SandboxSession;
-  onRunCommand: (command: string) => { ok: boolean; output: string };
+  /** Repository this page works on: the sandbox's own, or the career repo for Mission 01. */
+  repository: RepositoryState;
+  /** Present while the career Mission 01 is open in this page. */
+  mission?: MissionContext | undefined;
+  /** Guided terminal commands; falls back to a common practice set. */
+  guidedCommands?: readonly string[];
+  onRunCommand: (command: string, viaChip: boolean) => { ok: boolean; output: string };
   onSelectChallenge: (challengeId: string) => void;
   onRevealHint: () => void;
   onReset: () => void;
   onEditFile: (path: string, contents: string) => void;
+  onStageFile: (path: string) => ActionResult;
+  onUnstageFile: (path: string) => ActionResult;
+  onCommit: (message: string) => ActionResult;
+  onFileOpened?: (path: string) => void;
 }
 
 let {
   profile,
   session,
+  repository,
+  mission,
+  guidedCommands = [],
   onRunCommand,
   onSelectChallenge,
   onRevealHint,
   onReset,
   onEditFile,
+  onStageFile,
+  onUnstageFile,
+  onCommit,
+  onFileOpened,
 }: Props = $props();
 
 const HINT_LEVELS = ["Nudge", "Concept", "Command"];
+const STEP_LABELS: Readonly<Record<Exclude<Mission01Step, "done">, string>> = {
+  edit: "Edit",
+  stage: "Stage",
+  commit: "Commit",
+  verify: "Verify",
+};
+const STEP_ORDER: readonly Exclude<Mission01Step, "done">[] = ["edit", "stage", "commit", "verify"];
+const PRACTICE_GUIDED_COMMANDS = [
+  "git status",
+  "git diff",
+  "git add .",
+  'git commit -m "Update"',
+  "git log --oneline",
+];
 
+const isMission = $derived(mission !== undefined);
 const challenge = $derived(
   session.challengeId === null ? undefined : getSandboxChallenge(session.challengeId),
 );
-const evaluation = $derived(evaluateSandboxChallenge(session));
+const practiceEvaluation = $derived(evaluateSandboxChallenge(session));
+const evaluation = $derived(
+  mission === undefined
+    ? practiceEvaluation
+    : {
+        challengeId: session.challengeId ?? "first-commit",
+        complete: mission.complete,
+        checks: mission.checks,
+      },
+);
+const missionStepNumber = $derived(
+  mission === undefined || mission.step === "done"
+    ? STEP_ORDER.length
+    : STEP_ORDER.indexOf(mission.step) + 1,
+);
+const missionStepLabel = $derived(
+  mission === undefined ? "" : mission.step === "done" ? "Done" : STEP_LABELS[mission.step],
+);
 // Session-only evidence display: the sandbox never writes to career evidence.
-const demonstratedSkills = $derived(sandboxSkillEvidence(session));
-const status = $derived(getStatus(session.repository));
-const headSnapshot = $derived(getHeadSnapshot(session.repository));
+const demonstratedSkills = $derived(mission === undefined ? sandboxSkillEvidence(session) : []);
+const status = $derived(getStatus(repository));
+const headSnapshot = $derived(getHeadSnapshot(repository));
 const statusByPath = $derived(new Map(status.entries.map((entry) => [entry.path, entry])));
-const files = $derived([...session.repository.workingTree.keys()].sort());
+const files = $derived([...repository.workingTree.keys()].sort());
+const stagedEntries = $derived(status.entries.filter((entry) => entry.staged));
+const changeEntries = $derived(status.entries.filter((entry) => !entry.staged));
 const shownHints = $derived(
-  challenge === undefined ? [] : challenge.hints.slice(0, session.hintsRevealed),
+  mission !== undefined
+    ? mission.step === "done"
+      ? []
+      : [MISSION01_HINTS[mission.step]]
+    : challenge === undefined
+      ? []
+      : challenge.hints.slice(0, session.hintsRevealed),
+);
+const hintsExhausted = $derived(
+  mission !== undefined
+    ? mission.step === "done"
+    : challenge === undefined || session.hintsRevealed >= (challenge?.hints.length ?? 0),
 );
 const completedChallenges = $derived(
   SANDBOX_CHALLENGES.filter((item) => session.completed.includes(item.id)).length,
@@ -57,9 +148,134 @@ const nextChallenge = $derived(
   SANDBOX_CHALLENGES.find((item) => !session.completed.includes(item.id)),
 );
 const showNextChallenge = $derived(
-  session.challengeId !== null &&
+  !isMission &&
+    session.challengeId !== null &&
     (session.completed.includes(session.challengeId) || evaluation?.complete === true),
 );
+const chips = $derived(guidedCommands.length > 0 ? guidedCommands : PRACTICE_GUIDED_COMMANDS);
+
+// Editor -----------------------------------------------------------------
+// svelte-ignore state_referenced_locally
+let selectedPath = $state<string | null>(mission === undefined ? null : "index.html");
+// svelte-ignore state_referenced_locally
+let draft = $state(mission === undefined ? "" : (repository.workingTree.get("index.html") ?? ""));
+// svelte-ignore state_referenced_locally
+let commitMessage = $state(mission === undefined ? "" : SUGGESTED_COMMIT_MESSAGE);
+let commitNote = $state<string | null>(null);
+
+const draftLines = $derived(draft.split("\n"));
+
+/**
+ * VS Code-style gutter markers: working-tree lines that differ from HEAD get a
+ * dot. Clicking a dot reveals the before (red) / after (green) lines at the top
+ * of the editor panel - no separate diff window.
+ */
+interface ChangedLine {
+  readonly removed: readonly string[];
+  readonly added: boolean;
+}
+
+const changedLines = $derived.by(() => {
+  const changed = new Map<number, ChangedLine>();
+  if (selectedPath === null) {
+    return changed;
+  }
+  const lines = diffLines(headSnapshot.get(selectedPath), draft);
+  let newIndex = -1;
+  let pendingRemoved: string[] = [];
+  for (const line of lines) {
+    if (line.kind === "removed") {
+      pendingRemoved.push(line.text);
+    } else {
+      newIndex += 1;
+      if (line.kind === "added") {
+        changed.set(newIndex, { removed: pendingRemoved, added: true });
+        pendingRemoved = [];
+      } else if (pendingRemoved.length > 0) {
+        changed.set(newIndex, { removed: pendingRemoved, added: false });
+        pendingRemoved = [];
+      }
+    }
+  }
+  if (pendingRemoved.length > 0 && newIndex >= 0 && !changed.has(newIndex)) {
+    changed.set(newIndex, { removed: pendingRemoved, added: false });
+  }
+  return changed;
+});
+
+let selectedChangeLine = $state<number | null>(null);
+// Closes by itself once the line is no longer changed (e.g. after committing).
+const selectedChange = $derived.by(() => {
+  if (selectedChangeLine === null) {
+    return undefined;
+  }
+  const change = changedLines.get(selectedChangeLine);
+  if (!change) {
+    return undefined;
+  }
+  return { line: selectedChangeLine, removed: change.removed };
+});
+
+function toggleChange(index: number) {
+  selectedChangeLine = selectedChangeLine === index ? null : index;
+}
+
+function writeDraft(lines: string[]) {
+  draft = lines.join("\n");
+  if (selectedPath !== null) {
+    onEditFile(selectedPath, draft);
+  }
+}
+
+function handleLineInput(index: number, event: Event) {
+  const lines = draft.split("\n");
+  lines[index] = (event.currentTarget as HTMLInputElement).value;
+  writeDraft(lines);
+}
+
+async function handleLineKeydown(index: number, event: KeyboardEvent) {
+  const lines = draft.split("\n");
+  if (event.key === "Enter") {
+    event.preventDefault();
+    lines.splice(index + 1, 0, "");
+    writeDraft(lines);
+    await tick();
+    document.getElementById(`line-input-${index + 1}`)?.focus();
+  } else if (event.key === "Backspace" && lines[index] === "" && lines.length > 1) {
+    event.preventDefault();
+    lines.splice(index, 1);
+    writeDraft(lines);
+    await tick();
+    document.getElementById(`line-input-${Math.max(0, index - 1)}`)?.focus();
+  }
+}
+
+// Guided commands ---------------------------------------------------------
+let prefill = $state({ seq: 0, command: "" });
+
+function useChip(command: string) {
+  prefill = { seq: prefill.seq + 1, command };
+}
+
+// Staging and committing ---------------------------------------------------
+function stage(path: string) {
+  const result = onStageFile(path);
+  commitNote = result.ok ? `Staged ${path}.` : (result.error ?? "Could not stage that file.");
+}
+
+function unstage(path: string) {
+  const result = onUnstageFile(path);
+  commitNote = result.ok ? `Unstaged ${path}.` : (result.error ?? "Could not unstage that file.");
+}
+
+function commit() {
+  const result = onCommit(commitMessage);
+  if (result.ok) {
+    commitNote = "Committed. Verify with git status.";
+  } else {
+    commitNote = result.error ?? "Could not commit.";
+  }
+}
 
 function fileKind(path: string): string {
   const extension = path.slice(path.lastIndexOf(".") + 1);
@@ -83,20 +299,6 @@ function badgeFor(path: string): string {
   return "M";
 }
 
-function changeNote(path: string): string {
-  if (status.unmerged.includes(path)) {
-    return "conflict";
-  }
-  const entry = statusByPath.get(path);
-  if (entry === undefined) {
-    return "";
-  }
-  if (entry.untracked) {
-    return "untracked";
-  }
-  return entry.staged ? "staged" : "modified";
-}
-
 // Briefings and conflict explanations -------------------------------------
 let briefingOpen = $state(false);
 let briefingFor = $state<string | null>(null);
@@ -109,7 +311,7 @@ let announcedConflict: string | null = null;
 
 // A conflict is a "what just happened" moment: explain it once per merge.
 $effect(() => {
-  const merge = session.repository.merge;
+  const merge = repository.merge;
   if (merge === null) {
     announcedConflict = null;
     return;
@@ -128,6 +330,7 @@ function clearWorkspace() {
   terminalKey += 1;
   selectedPath = null;
   draft = "";
+  commitNote = null;
 }
 
 function selectChallenge(challengeId: string) {
@@ -143,19 +346,26 @@ function showBriefing() {
   briefingOpen = briefingFor !== null;
 }
 
-// File editor ------------------------------------------------------------
-let selectedPath = $state<string | null>(null);
-let draft = $state("");
+// Challenge list ----------------------------------------------------------
+// The list is long (29 challenges), so it scrolls inside its own panel instead
+// of pushing the hints and progress panels off-screen. Keep the active
+// challenge visible when arriving from Headquarters.
+let challengeList = $state<HTMLUListElement | null>(null);
+
+$effect(() => {
+  const activeId = session.challengeId;
+  if (activeId === null || challengeList === null) {
+    return;
+  }
+  const active = challengeList.querySelector<HTMLElement>('[aria-pressed="true"]');
+  active?.scrollIntoView?.({ block: "nearest" });
+});
 
 function selectFile(path: string) {
   selectedPath = path;
-  draft = session.repository.workingTree.get(path) ?? "";
-}
-
-function saveFile() {
-  if (selectedPath !== null) {
-    onEditFile(selectedPath, draft);
-  }
+  draft = repository.workingTree.get(path) ?? "";
+  selectedChangeLine = null;
+  onFileOpened?.(path);
 }
 
 // Reset confirmation -----------------------------------------------------
@@ -183,25 +393,34 @@ function confirmReset() {
     <h1 class="breadcrumb">
       Sandbox <span>/ {selectedPath ?? challenge?.title ?? "free practice"}</span>
     </h1>
-    <div class="head-actions">
-      {#if confirmingReset}
-        <div class="confirm" role="alertdialog" aria-label="Confirm sandbox reset">
-          <p>Reset this sandbox? Practice changes are discarded.</p>
-          <div class="confirm-actions">
-            <button type="button" class="btn btn-secondary small" onclick={cancelReset}>
-              Cancel
-            </button>
-            <button type="button" class="btn btn-primary small" onclick={confirmReset}>
-              Yes, reset
-            </button>
-          </div>
-        </div>
-      {:else}
-        <button type="button" class="btn btn-secondary" onclick={requestReset}>
-          Reset sandbox
-        </button>
+    {#if mission !== undefined}
+      <p class="mission-step">
+        Mission 01 · Step {missionStepNumber} of 4 · {missionStepLabel}
+      </p>
+      {#if mission.complete}
+        <a class="btn btn-primary small" href="#/debrief">View debrief</a>
       {/if}
-    </div>
+    {:else}
+      <div class="head-actions">
+        {#if confirmingReset}
+          <div class="confirm" role="alertdialog" aria-label="Confirm sandbox reset">
+            <p>Reset this sandbox? Practice changes are discarded.</p>
+            <div class="confirm-actions">
+              <button type="button" class="btn btn-secondary small" onclick={cancelReset}>
+                Cancel
+              </button>
+              <button type="button" class="btn btn-primary small" onclick={confirmReset}>
+                Yes, reset
+              </button>
+            </div>
+          </div>
+        {:else}
+          <button type="button" class="btn btn-secondary" onclick={requestReset}>
+            Reset sandbox
+          </button>
+        {/if}
+      </div>
+    {/if}
   </div>
 
   <div class="grid">
@@ -216,7 +435,7 @@ function confirmReset() {
             </button>
           {/if}
         </div>
-        <ul class="files">
+        <ul class="files challenge-list" bind:this={challengeList}>
           {#each SANDBOX_CHALLENGES as item, i (item.id)}
             <li>
               <button
@@ -240,24 +459,32 @@ function confirmReset() {
           {/each}
         </ul>
         <p class="repo-note muted">
-          {completedChallenges} of {SANDBOX_CHALLENGES.length} complete · disposable repository
+          {completedChallenges} of {SANDBOX_CHALLENGES.length} complete ·
+          {mission !== undefined ? "career repository" : "disposable repository"}
         </p>
       </section>
 
       <section class="panel hints-panel" aria-label="Hints">
         <div class="chat-head">
-          <h2>Hints</h2>
+          <h2>{mission !== undefined ? "Maya" : "Hints"}</h2>
           <button
             type="button"
             class="btn btn-secondary hint-btn"
-            disabled={challenge === undefined ||
-              session.hintsRevealed >= (challenge?.hints.length ?? 0)}
+            disabled={hintsExhausted}
             onclick={onRevealHint}
           >
-            Reveal hint
+            {mission !== undefined ? "Hint" : "Reveal hint"}
           </button>
         </div>
-        {#if challenge === undefined}
+        {#if mission !== undefined}
+          <p class="maya">{MISSION01_MAYA_MESSAGES[mission.step]}</p>
+          {#each shownHints as hint (hint)}
+            <p class="hint" role="note">
+              <span class="hint-level">Hint</span>
+              {hint}
+            </p>
+          {/each}
+        {:else if challenge === undefined}
           <p class="maya">Pick a challenge to see layered hints.</p>
         {:else}
           {#if shownHints.length === 0}
@@ -274,7 +501,7 @@ function confirmReset() {
 
       {#if evaluation !== null}
         <section class="panel" aria-label="Challenge progress">
-          <h2>Challenge progress</h2>
+          <h2>{mission !== undefined ? "Mission progress" : "Challenge progress"}</h2>
           <ul class="check-list">
             {#each evaluation.checks as check (check.id)}
               <li class={check.passed ? "passed" : ""}>
@@ -285,7 +512,12 @@ function confirmReset() {
             {/each}
           </ul>
           {#if evaluation.complete}
-            <p class="complete-note" role="status">Challenge complete.</p>
+            {#if mission !== undefined}
+              <p class="complete-note" role="status">Mission complete.</p>
+              <a class="btn btn-primary next-btn" href="#/debrief">View debrief</a>
+            {:else}
+              <p class="complete-note" role="status">Challenge complete.</p>
+            {/if}
           {/if}
           {#if showNextChallenge}
             {#if nextChallenge !== undefined}
@@ -317,10 +549,10 @@ function confirmReset() {
       <section class="panel centre" aria-label="File editor">
         <div class="centre-head">
           <p class="centre-title">{selectedPath ?? "No file selected"}</p>
-          {#if selectedPath !== null && badgeFor(selectedPath) !== ""}
+          {#if changedLines.size > 0}
             <p class="change-note">
               <span class="change-note-dot" aria-hidden="true"></span>
-              {changeNote(selectedPath)}
+              {changedLines.size} line{changedLines.size === 1 ? "" : "s"} changed since last commit
             </p>
           {/if}
         </div>
@@ -354,20 +586,48 @@ function confirmReset() {
         {#if selectedPath === null}
           <p class="muted empty-note">Select a file above to edit it.</p>
         {:else}
-          <label class="sr-only" for="sandbox-file-editor">File contents of {selectedPath}</label>
-          <textarea
-            id="sandbox-file-editor"
-            aria-label="File contents"
-            rows="12"
-            spellcheck="false"
-            bind:value={draft}
-          ></textarea>
-          <div class="editor-foot">
-            <span class="muted">Saving writes to the sandbox working tree.</span>
-            <button type="button" class="btn btn-primary small" onclick={saveFile}>
-              Save file
-            </button>
+          <div class="editor-lines" role="group" aria-label={`Editor for ${selectedPath}`}>
+            {#each draftLines as lineText, i (i)}
+              {#if selectedChange?.line === i}
+                {#each selectedChange.removed as removedText, r (r)}
+                  <div class="line-row preview" aria-label={`Previous content of line ${i + 1}`}>
+                    <span class="change-dot-placeholder" aria-hidden="true"></span>
+                    <span class="line-number" aria-hidden="true"></span>
+                    <span class="line-preview">{removedText}</span>
+                  </div>
+                {/each}
+              {/if}
+              <div class={["line-row", changedLines.has(i) && "changed"]}>
+                {#if changedLines.has(i)}
+                  <button
+                    type="button"
+                    class="change-dot"
+                    aria-label={`Show change on line ${i + 1}`}
+                    aria-expanded={selectedChangeLine === i}
+                    onclick={() => toggleChange(i)}
+                  >
+                    <span aria-hidden="true">●</span>
+                  </button>
+                {:else}
+                  <span class="change-dot-placeholder" aria-hidden="true"></span>
+                {/if}
+                <span class="line-number" aria-hidden="true">{i + 1}</span>
+                <input
+                  id={`line-input-${i}`}
+                  class="line-input"
+                  type="text"
+                  value={lineText}
+                  spellcheck="false"
+                  aria-label={`Line ${i + 1}`}
+                  oninput={(event) => handleLineInput(i, event)}
+                  onkeydown={(event) => handleLineKeydown(i, event)}
+                />
+              </div>
+            {/each}
           </div>
+          <p class="muted fine editor-note">
+            Edits save as you type. Click a yellow dot to see before and after.
+          </p>
         {/if}
       </section>
 
@@ -376,39 +636,114 @@ function confirmReset() {
           <h2>Terminal</h2>
           <span class="terminal-keys">↑↓ history · Tab completes · Ctrl+L clears</span>
         </div>
+        <div class="chips" aria-label="Guided commands">
+          {#each chips as chip (chip)}
+            <button type="button" class="chip-btn" onclick={() => useChip(chip)}>
+              {chip}
+            </button>
+          {/each}
+        </div>
         <SandboxTerminal
           {onRunCommand}
-          branches={[...session.repository.branches.keys()].sort()}
+          branches={[...repository.branches.keys()].sort()}
           resetKey={terminalKey}
+          {prefill}
         />
       </section>
     </div>
 
-    <!-- Right: repository status and commit graph -->
+    <!-- Right: source control, repository status and commit graph -->
     <aside class="right" aria-label="Repository state">
+      <section class="panel source-control" aria-label="Source control">
+        <h2>Source control</h2>
+
+        <h3>Staged ({stagedEntries.length})</h3>
+        {#if stagedEntries.length === 0}
+          <p class="muted fine">Nothing staged yet.</p>
+        {:else}
+          <ul class="change-list">
+            {#each stagedEntries as entry (entry.path)}
+              <li>
+                <span class="path">{entry.path}</span>
+                <button
+                  type="button"
+                  class="btn btn-secondary small"
+                  onclick={() => unstage(entry.path)}
+                >
+                  Unstage
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+
+        <h3>Changes ({changeEntries.length})</h3>
+        {#if changeEntries.length === 0}
+          <p class="muted fine">Working tree clean.</p>
+        {:else}
+          <ul class="change-list">
+            {#each changeEntries as entry (entry.path)}
+              <li>
+                <span class="path">{entry.path}</span>
+                <button
+                  type="button"
+                  class="btn btn-primary small"
+                  aria-label={`Stage ${entry.path}`}
+                  onclick={() => stage(entry.path)}
+                >
+                  Stage
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+
+        <label for="sandbox-commit-message">Commit message</label>
+        <textarea
+          id="sandbox-commit-message"
+          rows="2"
+          bind:value={commitMessage}
+          placeholder="Describe your change"
+        ></textarea>
+        <button
+          type="button"
+          class="btn btn-primary commit-btn"
+          disabled={stagedEntries.length === 0 || commitMessage.trim().length === 0}
+          onclick={commit}
+        >
+          Commit
+        </button>
+        {#if commitNote !== null}
+          <p class="muted fine" role="status">{commitNote}</p>
+        {/if}
+        <p class="muted fine">A commit snapshots the staged changes only.</p>
+      </section>
+
       <section class="panel" aria-label="Repository status">
         <h2>Repository</h2>
         <p class="branch-line">
           On branch
           <strong>{status.branch ?? `detached at ${status.detachedCommitId ?? ""}`}</strong>
         </p>
-        <p class="muted fine">Practice resets on reload.</p>
-        {#if session.repository.merge !== null}
+        <p class="muted fine">
+          {mission !== undefined ? "Mission progress is saved on this device." : "Practice resets on reload."}
+        </p>
+        {#if repository.merge !== null}
           <div class="merge-banner">
-            <span>Merging {session.repository.merge.source}</span>
-            <span>{session.repository.merge.conflicts.length} unresolved</span>
+            <span>Merging {repository.merge.source}</span>
+            <span>{repository.merge.conflicts.length} unresolved</span>
           </div>
         {/if}
-        {#if session.repository.rebase}
+        {#if repository.rebase}
           <div class="merge-banner">
-            <span>Rebasing onto {session.repository.rebase.onto.slice(0, 7)}</span>
-            <span>{session.repository.rebase.conflicts.length} unresolved</span>
+            <span>Rebasing onto {repository.rebase.onto.slice(0, 7)}</span>
+            <span>{repository.rebase.conflicts.length} unresolved</span>
           </div>
         {/if}
-        {#if session.repository.cherryPick}
+        {#if repository.cherryPick}
           <div class="merge-banner">
-            <span>Cherry-picking {session.repository.cherryPick.commitId.slice(0, 7)}</span>
-            <span>{session.repository.cherryPick.conflicts.length} unresolved</span>
+            <span>Cherry-picking {repository.cherryPick.commitId.slice(0, 7)}</span>
+            <span>{repository.cherryPick.conflicts.length} unresolved</span>
           </div>
         {/if}
         {#if changedCount > 0}
@@ -434,14 +769,14 @@ function confirmReset() {
               </li>
             {/each}
           </ul>
-        {:else if session.repository.merge === null}
+        {:else if repository.merge === null}
           <p class="muted fine">Working tree clean.</p>
         {/if}
       </section>
 
       <section class="panel graph" aria-label="Commit graph">
         <h2>Commit graph</h2>
-        <CommitGraph repository={session.repository} />
+        <CommitGraph {repository} />
       </section>
     </aside>
   </div>
@@ -461,14 +796,14 @@ function confirmReset() {
     open={conflictOpen}
     title="Merge conflict"
     paragraphs={[
-      `git merge ${session.repository.merge?.source ?? ""} stopped because both branches changed the same lines. The file now contains markers:`,
+      `git merge ${repository.merge?.source ?? ""} stopped because both branches changed the same lines. The file now contains markers:`,
     ]}
     codeLines={[
       "<<<<<<< HEAD",
       "your branch's version",
       "=======",
-      `${session.repository.merge?.source ?? "incoming"} version`,
-      `>>>>>>> ${session.repository.merge?.source ?? ""}`,
+      `${repository.merge?.source ?? "incoming"} version`,
+      `>>>>>>> ${repository.merge?.source ?? ""}`,
     ]}
     notes={[
       "Edit the file and keep the final text you want.",
@@ -516,6 +851,17 @@ function confirmReset() {
   }
 
   .head-actions {
+    margin-left: auto;
+  }
+
+  .mission-step {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .workspace-head > .btn {
     margin-left: auto;
   }
 
@@ -616,6 +962,17 @@ function confirmReset() {
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+
+  /* All 29 challenges stay reachable, but the list owns its scrolling so the
+     hints panel below it is never pushed off-screen. */
+  .challenge-list {
+    max-height: clamp(200px, 38vh, 340px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 4px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
   }
 
   .file-row {
@@ -909,35 +1266,96 @@ function confirmReset() {
     border-color: var(--v2-primary-bright);
   }
 
-  .centre textarea {
-    margin: 12px 16px 0;
-    width: calc(100% - 32px);
+  .editor-lines {
     flex: 1 1 auto;
     min-height: 200px;
-    resize: vertical;
+    max-height: 420px;
+    overflow-y: auto;
+    margin: 12px 16px 0;
+    padding: 6px 0;
     background: var(--v2-editor-bg);
-    color: var(--text);
     border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 10px 12px;
     font-family: var(--font-code);
     font-size: 13px;
-    line-height: 1.45;
+    line-height: 1.5;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
   }
 
-  .centre textarea:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 1px;
-  }
-
-  .editor-foot {
+  .line-row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-    font-size: 12px;
-    padding: 10px 16px 14px;
+    gap: 6px;
+    padding: 0 8px;
+  }
+
+  .line-row.changed {
+    background: color-mix(in srgb, var(--v2-amber) 8%, transparent);
+  }
+
+  .line-row.preview {
+    background: color-mix(in srgb, var(--v2-mint) 18%, transparent);
+    /* Inset accent: a border would shift the text out of alignment. */
+    box-shadow: inset 2px 0 0 var(--v2-mint);
+  }
+
+  .line-preview {
+    flex: 1;
+    min-width: 0;
+    padding: 1px 4px;
+    font-family: var(--font-code);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--danger);
+    white-space: pre-wrap;
+  }
+
+  .change-dot,
+  .change-dot-placeholder {
+    width: 18px;
+    flex: none;
+    display: grid;
+    place-items: center;
+  }
+
+  .change-dot {
+    border: 0;
+    background: transparent;
+    color: var(--v2-amber);
+    cursor: pointer;
+    font-size: 10px;
+    padding: 0;
+  }
+
+  .line-number {
+    width: 30px;
+    flex: none;
+    text-align: right;
+    color: var(--muted);
+    font-size: 11px;
+    user-select: none;
+  }
+
+  .line-input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: 0;
+    color: var(--text);
+    font-family: var(--font-code);
+    font-size: 13px;
+    line-height: 1.5;
+    padding: 1px 4px;
+  }
+
+  .line-input:focus-visible {
+    outline: 1px solid var(--focus);
+    border-radius: 4px;
+  }
+
+  .editor-note {
+    margin: 8px 16px 12px;
   }
 
   .empty-note {
@@ -962,6 +1380,28 @@ function confirmReset() {
 
   .terminal-head h2 {
     margin: 0;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .chip-btn {
+    font-family: var(--font-code);
+    font-size: 12px;
+    background: var(--v2-card-raised);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text);
+    padding: 3px 10px;
+    cursor: pointer;
+  }
+
+  .chip-btn:hover {
+    border-color: var(--v2-primary-bright);
   }
 
   .terminal-keys {
@@ -1016,6 +1456,31 @@ function confirmReset() {
     font-size: 13px;
   }
 
+  .source-control label {
+    display: block;
+    margin: 12px 0 6px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .source-control textarea {
+    width: 100%;
+    box-sizing: border-box;
+    background: var(--v2-editor-bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--font-body);
+    font-size: 13px;
+    resize: vertical;
+  }
+
+  .commit-btn {
+    width: 100%;
+    margin-top: 8px;
+  }
+
   .fine {
     font-size: 12px;
   }
@@ -1052,7 +1517,7 @@ function confirmReset() {
       overflow: visible;
     }
 
-    .centre textarea {
+    .editor-lines {
       min-height: 200px;
     }
   }

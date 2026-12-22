@@ -110,3 +110,18 @@
   --v2-nav-bg: #0e1124;
   --v2-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
 }
+
+/* Accessibility preference (S13): stronger borders and focus. Set on <html>
+   by src/ui/preferences.ts (data-contrast="high"). */
+:root[data-contrast="high"] {
+  --border: #8a90a8;
+  --border-strong: #565d78;
+  --focus: #7c2d12;
+}
+
+:root[data-theme="dark"][data-contrast="high"] {
+  --border: #6f77a8;
+  --border-strong: #a2a8d6;
+  --muted: #c6cae8;
+  --focus: #fde68a;
+}

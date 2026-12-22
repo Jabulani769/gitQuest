@@ -16,6 +16,7 @@ function renderHq(overrides: Record<string, unknown> = {}) {
       missionInProgress: false,
       missionStep: "edit",
       stats,
+      sandboxCompleted: [],
       ...overrides,
     },
   });
@@ -42,7 +43,6 @@ describe("Headquarters (S2, v2 design)", () => {
 
     expect(screen.getAllByText("Completed").length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: "Review mission" })).toBeTruthy();
-    expect(document.body.textContent).toContain("Simulator · complete");
   });
 
   it("renders the welcome heading, Pulse project card and inbox preview", () => {
@@ -50,11 +50,11 @@ describe("Headquarters (S2, v2 design)", () => {
 
     expect(document.body.textContent).toContain("Welcome to Northstar, Ada.");
     expect(screen.getByRole("link", { name: "Open project" }).getAttribute("href")).toBe(
-      "#/workspace",
+      "#/sandbox",
     );
     expect(document.body.textContent).toContain("Hey Ada! Got a quick one for you on the homepage");
     expect(screen.getByText("Mission path")).toBeTruthy();
-    expect(screen.getByText("1 of 4 unlocked")).toBeTruthy();
+    expect(screen.getByText("0 of 29 complete")).toBeTruthy();
     expect(document.body.textContent).toContain("Not started");
   });
 
@@ -76,12 +76,11 @@ describe("Headquarters (S2, v2 design)", () => {
     expect(screen.getAllByText("Mission path").length).toBe(1);
   });
 
-  it("reveals the next mission in the path once Mission 01 is complete", () => {
-    renderHq({ missionComplete: true, missionInProgress: true, missionStep: "done" });
+  it("counts persisted sandbox completions on the mission path", () => {
+    renderHq({ sandboxCompleted: ["first-commit", "branch-and-commit"] });
 
-    expect(screen.getByText("2 of 4 unlocked")).toBeTruthy();
-    expect(screen.getByText(/Next up · coming soon/)).toBeTruthy();
-    expect(screen.getAllByText("Locked")).toHaveLength(2);
+    expect(screen.getByText("2 of 29 complete")).toBeTruthy();
+    expect(screen.getAllByText(/Completed · practice again/)).toHaveLength(2);
   });
 
   it("links to the Phase 2 sandbox now that it is available", () => {
@@ -92,16 +91,16 @@ describe("Headquarters (S2, v2 design)", () => {
     expect(screen.getByText("Intern Developer")).toBeTruthy();
   });
 
-  it("routes unpublished Branching and Merging missions to sandbox practice", async () => {
+  it("routes every mission card to its sandbox challenge", async () => {
     const onPractice = vi.fn();
     renderHq({ onPractice });
 
-    const branching = screen.getByRole("link", { name: /Branching/ });
+    const branching = screen.getByRole("link", { name: /Work on a branch/ });
     expect(branching.getAttribute("href")).toBe("#/sandbox");
     await fireEvent.click(branching);
     expect(onPractice).toHaveBeenCalledWith("branch-and-commit");
 
-    await fireEvent.click(screen.getByRole("link", { name: /Merging/ }));
+    await fireEvent.click(screen.getByRole("link", { name: /Merge a branch/ }));
     expect(onPractice).toHaveBeenCalledWith("merge-branch");
   });
 });

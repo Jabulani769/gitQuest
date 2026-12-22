@@ -8,9 +8,11 @@ interface Props {
   profile: PlayerProfile;
   missionComplete: boolean;
   missionInProgress?: boolean;
+  /** Opens Mission 01 in the sandbox (the workspace now lives there). */
+  onStart?: () => void;
 }
 
-let { profile, missionComplete, missionInProgress = false }: Props = $props();
+let { profile, missionComplete, missionInProgress = false, onStart }: Props = $props();
 
 const statusLabel = $derived(
   missionComplete ? "Completed" : missionInProgress ? "In progress" : "Not started",
@@ -19,7 +21,7 @@ const statusClass = $derived(
   missionComplete ? "chip-complete" : missionInProgress ? "chip-progress" : "chip-idle",
 );
 const ctaLabel = $derived(
-  missionComplete ? "Open workspace" : missionInProgress ? "Continue mission" : "Start mission",
+  missionComplete ? "Open sandbox" : missionInProgress ? "Continue mission" : "Start mission",
 );
 </script>
 
@@ -91,7 +93,7 @@ const ctaLabel = $derived(
       </section>
 
       <div class="actions">
-        <a class="btn btn-primary cta" href="#/workspace">
+        <a class="btn btn-primary cta" href="#/sandbox" onclick={() => onStart?.()}>
           {ctaLabel}
           <span aria-hidden="true">→</span>
         </a>
@@ -136,7 +138,9 @@ const ctaLabel = $derived(
           <li><span class="file-dot dot-js"></span>app.js</li>
           <li><span class="file-dot dot-md"></span>README.md</li>
         </ul>
-        <a class="btn btn-secondary open-project" href="#/workspace">Open project</a>
+        <a class="btn btn-secondary open-project" href="#/sandbox" onclick={() => onStart?.()}>
+          Open project
+        </a>
       </section>
     </aside>
   </div>

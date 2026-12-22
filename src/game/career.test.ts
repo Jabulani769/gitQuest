@@ -40,8 +40,10 @@ describe("career stats", () => {
       xpForNextLevel: 100,
       dayStreak: 1,
       commits: 0,
+      missionsCompleted: 0,
+      missionsTotal: 29,
       badgesEarned: 1,
-      badgesTotal: 6,
+      badgesTotal: 10,
       commitSkill: 0,
       branchSkill: 0,
       mergeSkill: 0,
@@ -71,11 +73,37 @@ describe("career stats", () => {
   it("marks the first-commit badge earned only after completion", () => {
     const before = getCareerBadges(seedPulseRepository(), createEmptyEvidence());
     expect(before.find((badge) => badge.id === "first-commit")?.status).toBe("in-progress");
-    expect(before.filter((badge) => badge.status === "locked")).toHaveLength(4);
+    expect(before.filter((badge) => badge.status === "locked")).toHaveLength(8);
 
     const evidence = recordGitStatus(recordStagedIndexHtml(createEmptyEvidence()), false);
     const after = getCareerBadges(completedRepo(), evidence);
     expect(after.find((badge) => badge.id === "first-commit")?.status).toBe("earned");
+  });
+
+  it("allocates badges, XP and skills from completed sandbox missions", () => {
+    const completed = ["first-commit", "branch-and-commit", "merge-branch"];
+    const evidence = recordGitStatus(recordStagedIndexHtml(createEmptyEvidence()), false);
+    const stats = getCareerStats(completedRepo(), evidence, completed);
+    const badges = getCareerBadges(completedRepo(), evidence, completed);
+
+    // Mission 01 XP is unchanged; the two practice missions add 10 each.
+    expect(stats.xp).toBe(120);
+    expect(stats.level).toBe(2);
+    expect(stats.missionsCompleted).toBe(3);
+    expect(stats.badgesEarned).toBe(4);
+    expect(badges.find((badge) => badge.id === "branch-out")?.status).toBe("earned");
+    expect(badges.find((badge) => badge.id === "merge-master")?.status).toBe("earned");
+    expect(stats.branchSkill).toBe(20);
+    expect(stats.mergeSkill).toBe(17);
+  });
+
+  it("keeps challenge badges locked until Mission 01 is complete", () => {
+    const badges = getCareerBadges(seedPulseRepository(), createEmptyEvidence(), []);
+    expect(badges.find((badge) => badge.id === "branch-out")?.status).toBe("locked");
+
+    const evidence = recordGitStatus(recordStagedIndexHtml(createEmptyEvidence()), false);
+    const after = getCareerBadges(completedRepo(), evidence, []);
+    expect(after.find((badge) => badge.id === "branch-out")?.status).toBe("in-progress");
   });
 
   it("builds the activity timeline from real events", () => {
@@ -100,5 +128,15 @@ describe("career stats", () => {
     expect(activity[0]?.title).toBe("Started Mission 01");
     expect(activity[1]?.title).toBe("Committed: Update homepage heading");
     expect(activity[1]?.detail).toBe("abc1234 · on main");
+  });
+
+  it("adds completed sandbox missions to the activity timeline", () => {
+    const activity = getRecentActivity(seedPulseRepository(), createEmptyEvidence(), [
+      "branch-and-commit",
+      "resolve-conflict",
+    ]);
+
+    expect(activity.map((item) => item.title)).toContain("Completed: Resolve a conflict");
+    expect(activity.map((item) => item.title)).toContain("Completed: Work on a branch");
   });
 });
